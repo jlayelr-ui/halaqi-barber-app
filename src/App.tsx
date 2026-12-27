@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Scissors,
   Search,
@@ -10,6 +10,7 @@ import {
   UserPlus,
   LogOut,
   Database,
+  RefreshCw,
 } from 'lucide-react';
 import { SpeedInsights } from '@vercel/speed-insights/react';
 import { Analytics } from '@vercel/analytics/react';
@@ -26,12 +27,32 @@ import type {
 import { SALON_STATUS_META, kidsLabel } from './types';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import {
+  bookAppointmentInDb,
+  clearNotificationsInDb,
+  createServiceInDb,
+  deleteServiceInDb,
+  fetchSalonDetails,
+  fetchSalons,
+  fetchWaitingCounts,
+  insertNotificationInDb,
+  loginOrCreateSalon,
+  markNotificationsReadInDb,
+  normalizeAppointment,
+  normalizeNotification,
+  updateAppointmentStatusInDb,
+  updateSalonInDb,
+  updateServiceInDb,
+} from './lib/db';
+import {
   registerServiceWorker,
   triggerDeviceNotification,
 } from './lib/notifications';
 import { NotificationBell } from './components/NotificationBell';
 import { TicketCard } from './components/TicketCard';
 import { QrCodeSvg } from './components/QrCodeSvg';
+
+const MY_APPTS_STORAGE_KEY = 'halaqi_my_appointment_ids';
+const BARBER_SALON_STORAGE_KEY = 'halaqi_barber_salon_id';
 
 const DEFAULT_SALON: Salon = {
   id: 'local-salon-1',
@@ -119,6 +140,48 @@ const DEFAULT_NOTIFS: NotificationItem[] = [
   },
 ];
 
+function loadStoredMyIds(): Set<string> {
+  if (typeof window === 'undefined') return new Set();
+  try {
+    const raw = window.localStorage.getItem(MY_APPTS_STORAGE_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? new Set(parsed.map(String)) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function saveStoredMyIds(ids: Set<string>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(MY_APPTS_STORAGE_KEY, JSON.stringify([...ids]));
+  } catch {
+    // Ignore storage quota/privacy errors
+  }
+}
+
+function getErrorMessage(err: unknown): string {
+  if (err && typeof err === 'object' && 'message' in err) {
+    return String((err as { message: unknown }).message);
+  }
+  return 'خطأ غير معروف في قاعدة البيانات';
+}
+
+function formatDbErrorHint(err: unknown): string {
+  const msg = getErrorMessage(err);
+  const lower = msg.toLowerCase();
+  if (lower.includes('relation') || lower.includes('schema cache') || lower.includes('does not exist')) {
+    return 'الجداول غير موجودة بعد في Supabase. يرجى تشغيل ملف schema.sql في SQL Editor.';
+  }
+  if (lower.includes('jwt') || lower.includes('api key') || lower.includes('401') || lower.includes('invalid')) {
+    return 'مفتاح Supabase غير صالح. يرجى التأكد من VITE_SUPABASE_URL و VITE_SUPABASE_ANON_KEY.';
+  }
+  return msg;
+}
+
+type DbStatus = 'preview' | 'connecting' | 'connected' | 'error';
+
 export default function App() {
   const [role, setRole] = useState<'customer' | 'barber'>('customer');
   const [custScreen, setCustScreen] = useState<'search' | 'salon'>('search');
@@ -126,17 +189,46 @@ export default function App() {
   const [barberTab, setBarberTab] = useState<'queue' | 'services' | 'qr' | 'settings'>('queue');
   const [barberLoggedIn, setBarberLoggedIn] = useState(false);
 
+  const [dbStatus, setDbStatus] = useState<DbStatus>(
+    isSupabaseConfigured ? 'connecting' : 'preview'
+  );
+  const [dbError, setDbError] = useState<string | null>(null);
+  const [isBusy, setIsBusy] = useState(false);
+
+  const [salonsList, setSalonsList] = useState<Salon[]>(
+    isSupabaseConfigured ? [] : [DEFAULT_SALON]
+  );
+  const [waitingCounts, setWaitingCounts] = useState<Record<string, number>>(
+    isSupabaseConfigured ? {} : { [DEFAULT_SALON.id]: 2 }
+  );
+
   const [salon, setSalon] = useState<Salon>(DEFAULT_SALON);
-  const [barbers, setBarbers] = useState<Barber[]>(DEFAULT_BARBERS);
-  const [services, setServices] = useState<Service[]>(DEFAULT_SERVICES);
-  const [appointments, setAppointments] = useState<Appointment[]>(DEFAULT_APPOINTMENTS);
-  const [notifications, setNotifications] = useState<NotificationItem[]>(DEFAULT_NOTIFS);
+  const [barbers, setBarbers] = useState<Barber[]>(
+    isSupabaseConfigured ? [] : DEFAULT_BARBERS
+  );
+  const [services, setServices] = useState<Service[]>(
+    isSupabaseConfigured ? [] : DEFAULT_SERVICES
+  );
+  const [appointments, setAppointments] = useState<Appointment[]>(
+    isSupabaseConfigured ? [] : DEFAULT_APPOINTMENTS
+  );
+  const [notifications, setNotifications] = useState<NotificationItem[]>(
+    isSupabaseConfigured ? [] : DEFAULT_NOTIFS
+  );
+
+  const myIdsRef = useRef<Set<string>>(loadStoredMyIds());
+  const ownNotifIdsRef = useRef<Set<string>>(new Set());
+  const activeSalonIdRef = useRef<string>(DEFAULT_SALON.id);
 
   // Customer UI state
   const [searchPhone, setSearchPhone] = useState('');
   const [qrOpen, setQrOpen] = useState(false);
-  const [selectedServiceId, setSelectedServiceId] = useState<string>('s1');
-  const [selectedBarberId, setSelectedBarberId] = useState<string>('b1');
+  const [selectedServiceId, setSelectedServiceId] = useState<string>(
+    isSupabaseConfigured ? '' : 's1'
+  );
+  const [selectedBarberId, setSelectedBarberId] = useState<string>(
+    isSupabaseConfigured ? '' : 'b1'
+  );
   const [kidsCount, setKidsCount] = useState(0);
   const [custName, setCustName] = useState('');
   const [custPhone, setCustPhone] = useState('');
@@ -146,13 +238,18 @@ export default function App() {
   const [loginSalonName, setLoginSalonName] = useState('');
   const [loginSalonPhone, setLoginSalonPhone] = useState('0912345678');
   const [loginBarberName, setLoginBarberName] = useState('');
-  const [loginBarbersDraft, setLoginBarbersDraft] = useState<string[]>(['محمود السالم', 'طارق المنصور']);
+  const [loginBarbersDraft, setLoginBarbersDraft] = useState<string[]>([
+    'محمود السالم',
+    'طارق المنصور',
+  ]);
   const [newBarberDraft, setNewBarberDraft] = useState('');
 
   const [queueFilter, setQueueFilter] = useState<'all' | 'waiting' | 'in_progress' | 'done'>('all');
   const [walkinOpen, setWalkinOpen] = useState(false);
   const [walkinName, setWalkinName] = useState('');
-  const [walkinServiceId, setWalkinServiceId] = useState('s1');
+  const [walkinServiceId, setWalkinServiceId] = useState(
+    isSupabaseConfigured ? '' : 's1'
+  );
 
   const [editingServiceId, setEditingServiceId] = useState<string | null>(null);
   const [svcName, setSvcName] = useState('');
@@ -164,37 +261,336 @@ export default function App() {
 
   const [toast, setToast] = useState<string | null>(null);
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToast(msg);
     window.clearTimeout((window as unknown as { _t?: number })._t);
-    (window as unknown as { _t?: number })._t = window.setTimeout(() => setToast(null), 3200);
-  };
+    (window as unknown as { _t?: number })._t = window.setTimeout(() => setToast(null), 3500);
+  }, []);
+
+  const applySalonDetails = useCallback(
+    (details: {
+      salon: Salon;
+      barbers: Barber[];
+      services: Service[];
+      appointments: Appointment[];
+      notifications: NotificationItem[];
+    }) => {
+      activeSalonIdRef.current = details.salon.id;
+      setSalon(details.salon);
+      setSettingsName(details.salon.name);
+      setSettingsPhone(details.salon.phone);
+      setBarbers(details.barbers);
+      setServices(details.services);
+      setAppointments(details.appointments);
+      setNotifications(details.notifications);
+      setSalonsList((prev) => {
+        const exists = prev.some((s) => s.id === details.salon.id);
+        return exists
+          ? prev.map((s) => (s.id === details.salon.id ? details.salon : s))
+          : [...prev, details.salon];
+      });
+      setWaitingCounts((prev) => ({
+        ...prev,
+        [details.salon.id]: details.appointments.filter((a) => a.status === 'waiting').length,
+      }));
+      setSelectedBarberId((prev) =>
+        details.barbers.some((b) => b.id === prev) ? prev : details.barbers[0]?.id ?? ''
+      );
+      setSelectedServiceId((prev) =>
+        details.services.some((s) => s.id === prev) ? prev : details.services[0]?.id ?? ''
+      );
+      setWalkinServiceId((prev) =>
+        details.services.some((s) => s.id === prev) ? prev : details.services[0]?.id ?? ''
+      );
+    },
+    []
+  );
+
+  const refreshActiveSalon = useCallback(
+    async (salonId: string) => {
+      if (!isSupabaseConfigured || !supabase) return;
+      activeSalonIdRef.current = salonId;
+      const details = await fetchSalonDetails(salonId, myIdsRef.current);
+      if (activeSalonIdRef.current === salonId) {
+        applySalonDetails(details);
+      }
+    },
+    [applySalonDetails]
+  );
+
+  const refreshSalonsDirectory = useCallback(async () => {
+    if (!isSupabaseConfigured || !supabase) return [];
+    const [list, counts] = await Promise.all([fetchSalons(), fetchWaitingCounts()]);
+    setSalonsList(list);
+    setWaitingCounts(counts);
+    return list;
+  }, []);
+
+  const loadInitialData = useCallback(async () => {
+    const list = await refreshSalonsDirectory();
+    const storedSalonId =
+      typeof window !== 'undefined'
+        ? window.localStorage.getItem(BARBER_SALON_STORAGE_KEY)
+        : null;
+    const preferred =
+      (storedSalonId && list.find((s) => s.id === storedSalonId)) || list[0];
+
+    if (preferred) {
+      await refreshActiveSalon(preferred.id);
+      if (storedSalonId && preferred.id === storedSalonId) {
+        setBarberLoggedIn(true);
+      }
+    }
+  }, [refreshActiveSalon, refreshSalonsDirectory]);
+
+  const bootstrapDatabase = useCallback(async () => {
+    if (!isSupabaseConfigured || !supabase) {
+      setDbStatus('preview');
+      setDbError(null);
+      return;
+    }
+
+    setDbStatus('connecting');
+    setDbError(null);
+    try {
+      await loadInitialData();
+      setDbStatus('connected');
+    } catch (err) {
+      setDbStatus('error');
+      setDbError(formatDbErrorHint(err));
+    }
+  }, [loadInitialData]);
 
   useEffect(() => {
     registerServiceWorker();
-    if (isSupabaseConfigured && supabase) {
-      const channel = supabase
-        .channel('halaqi-realtime')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'appointments' }, () => {
-          // Refresh appointments when connected to Supabase
-        })
-        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications' }, (payload) => {
-          const item = payload.new as NotificationItem;
-          setNotifications((prev) => [item, ...prev]);
-          triggerDeviceNotification(item.title, item.body);
-        })
-        .subscribe();
-      return () => {
-        supabase?.removeChannel(channel);
-      };
-    }
-  }, []);
+    if (!isSupabaseConfigured || !supabase) return;
 
-  const pushNotification = async (target: 'barber' | 'customer', title: string, body: string) => {
+    let cancelled = false;
+    loadInitialData()
+      .then(() => {
+        if (!cancelled) setDbStatus('connected');
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setDbStatus('error');
+          setDbError(formatDbErrorHint(err));
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [loadInitialData]);
+
+  // Global realtime channel for salon directory & waiting counts
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase || dbStatus !== 'connected') return;
+
+    const dirChannel = supabase
+      .channel('halaqi-directory')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'salons' },
+        () => {
+          void refreshSalonsDirectory().catch(() => {});
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'appointments' },
+        () => {
+          void refreshSalonsDirectory().catch(() => {});
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase?.removeChannel(dirChannel);
+    };
+  }, [dbStatus, refreshSalonsDirectory]);
+
+  // Active salon realtime channel
+  const activeSalonId = isSupabaseConfigured && dbStatus === 'connected' ? salon.id : '';
+  useEffect(() => {
+    if (
+      !isSupabaseConfigured ||
+      !supabase ||
+      !activeSalonId ||
+      activeSalonId === DEFAULT_SALON.id
+    ) {
+      return;
+    }
+
+    const channel = supabase
+      .channel(`halaqi-salon-${activeSalonId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'salons',
+          filter: `id=eq.${activeSalonId}`,
+        },
+        () => {
+          void refreshActiveSalon(activeSalonId).catch(() => {});
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'barbers',
+          filter: `salon_id=eq.${activeSalonId}`,
+        },
+        () => {
+          void refreshActiveSalon(activeSalonId).catch(() => {});
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'services',
+          filter: `salon_id=eq.${activeSalonId}`,
+        },
+        () => {
+          void refreshActiveSalon(activeSalonId).catch(() => {});
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'appointments',
+          filter: `salon_id=eq.${activeSalonId}`,
+        },
+        (payload) => {
+          if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+            const incoming = normalizeAppointment(
+              payload.new as Record<string, unknown>,
+              myIdsRef.current
+            );
+            setAppointments((prev) => {
+              const exists = prev.some((a) => a.id === incoming.id);
+              const next = exists
+                ? prev.map((a) => (a.id === incoming.id ? incoming : a))
+                : [...prev, incoming];
+              return next.sort((a, b) => a.ticket_number - b.ticket_number);
+            });
+            setSalon((prev) =>
+              prev.id === incoming.salon_id && incoming.ticket_number >= prev.next_ticket
+                ? { ...prev, next_ticket: incoming.ticket_number + 1 }
+                : prev
+            );
+          } else if (payload.eventType === 'DELETE' && payload.old?.id) {
+            const removedId = String(payload.old.id);
+            setAppointments((prev) => prev.filter((a) => a.id !== removedId));
+          } else {
+            void refreshActiveSalon(activeSalonId).catch(() => {});
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'notifications',
+          filter: `salon_id=eq.${activeSalonId}`,
+        },
+        (payload) => {
+          const item = normalizeNotification(payload.new as Record<string, unknown>);
+          setNotifications((prev) =>
+            prev.some((n) => n.id === item.id) ? prev : [item, ...prev]
+          );
+          if (!ownNotifIdsRef.current.has(item.id)) {
+            triggerDeviceNotification(item.title, item.body);
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'notifications',
+          filter: `salon_id=eq.${activeSalonId}`,
+        },
+        (payload) => {
+          const item = normalizeNotification(payload.new as Record<string, unknown>);
+          setNotifications((prev) => prev.map((n) => (n.id === item.id ? item : n)));
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'DELETE',
+          schema: 'public',
+          table: 'notifications',
+          filter: `salon_id=eq.${activeSalonId}`,
+        },
+        () => {
+          void refreshActiveSalon(activeSalonId).catch(() => {});
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase?.removeChannel(channel);
+    };
+  }, [activeSalonId, refreshActiveSalon]);
+
+  const handleSelectSalon = async (selected: Salon) => {
+    if (!isSupabaseConfigured || dbStatus !== 'connected') {
+      setCustScreen('salon');
+      return;
+    }
+    setIsBusy(true);
+    try {
+      await refreshActiveSalon(selected.id);
+      setCustScreen('salon');
+      setCustTab('book');
+    } catch (err) {
+      showToast(`تعذر تحميل بيانات الصالون: ${formatDbErrorHint(err)}`);
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const pushNotification = async (
+    target: 'barber' | 'customer',
+    title: string,
+    body: string,
+    appointmentId?: string | null
+  ) => {
+    if (isSupabaseConfigured && dbStatus === 'connected' && salon.id !== DEFAULT_SALON.id) {
+      try {
+        const saved = await insertNotificationInDb(
+          salon.id,
+          target,
+          title,
+          body,
+          appointmentId
+        );
+        ownNotifIdsRef.current.add(saved.id);
+        setNotifications((prev) =>
+          prev.some((n) => n.id === saved.id) ? prev : [saved, ...prev]
+        );
+        triggerDeviceNotification(title, body);
+      } catch {
+        // Keep booking flow smooth even if notification insert fails
+      }
+      return;
+    }
+
     const newItem: NotificationItem = {
       id: `n-${Date.now()}-${Math.random()}`,
       salon_id: salon.id,
       target_role: target,
+      appointment_id: appointmentId ?? null,
       title,
       body,
       is_read: false,
@@ -202,14 +598,6 @@ export default function App() {
     };
     setNotifications((prev) => [newItem, ...prev]);
     triggerDeviceNotification(title, body);
-    if (isSupabaseConfigured && supabase) {
-      await supabase.from('notifications').insert({
-        salon_id: salon.id,
-        target_role: target,
-        title,
-        body,
-      });
-    }
   };
 
   const selectedService = useMemo(
@@ -264,9 +652,70 @@ export default function App() {
       showToast('يرجى إدخال اسمك أولاً');
       return;
     }
-    const ticket = salon.next_ticket;
+    if (!selectedService || !selectedBarber) {
+      showToast('لا توجد خدمات أو حلاقون متاحون حالياً');
+      return;
+    }
+
     const totalPrice = selectedService.price + kidsCount * salon.kids_price;
     const duration = selectedService.duration + kidsCount * salon.kids_duration;
+
+    if (isSupabaseConfigured && dbStatus === 'connected' && salon.id !== DEFAULT_SALON.id) {
+      setIsBusy(true);
+      try {
+        const { appointment, nextTicket } = await bookAppointmentInDb({
+          salonId: salon.id,
+          barberId: selectedBarber.id,
+          serviceId: selectedService.id,
+          serviceName: selectedService.name,
+          barberName: selectedBarber.name,
+          customerName: custName.trim(),
+          customerPhone: custPhone.trim() || '—',
+          kidsCount,
+          totalPrice,
+          durationMinutes: duration,
+          fallbackTicket: salon.next_ticket,
+          myIds: myIdsRef.current,
+        });
+        myIdsRef.current.add(appointment.id);
+        saveStoredMyIds(myIdsRef.current);
+        const mineAppt = { ...appointment, is_mine: true };
+        setAppointments((prev) => {
+          const exists = prev.some((a) => a.id === mineAppt.id);
+          const next = exists
+            ? prev.map((a) => (a.id === mineAppt.id ? mineAppt : a))
+            : [...prev, mineAppt];
+          return next.sort((a, b) => a.ticket_number - b.ticket_number);
+        });
+        setSalon((prev) => ({
+          ...prev,
+          next_ticket: Math.max(prev.next_ticket, nextTicket),
+        }));
+        setCustName('');
+        setCustPhone('');
+        setKidsCount(0);
+        setCustTab('my');
+
+        await pushNotification(
+          'barber',
+          `حجز جديد #${mineAppt.ticket_number}`,
+          `${mineAppt.customer_name} — ${mineAppt.service_name}${
+            mineAppt.kids_count > 0 ? ` (${kidsLabel(mineAppt.kids_count)})` : ''
+          }`,
+          mineAppt.id
+        );
+        showToast(
+          `تم حجز دورك #${mineAppt.ticket_number} — يرجى الحضور قبل 10 دقائق (مهلة التأخير 10 دقائق)`
+        );
+      } catch (err) {
+        showToast(`تعذر حفظ الحجز: ${formatDbErrorHint(err)}`);
+      } finally {
+        setIsBusy(false);
+      }
+      return;
+    }
+
+    const ticket = salon.next_ticket;
     const newAppt: Appointment = {
       id: `a-${Date.now()}`,
       salon_id: salon.id,
@@ -304,13 +753,24 @@ export default function App() {
   const handleCancelAppointment = async (id: string) => {
     const target = appointments.find((a) => a.id === id);
     if (!target) return;
+
+    if (isSupabaseConfigured && dbStatus === 'connected' && salon.id !== DEFAULT_SALON.id) {
+      try {
+        await updateAppointmentStatusInDb(id, 'cancelled');
+      } catch (err) {
+        showToast(`تعذر إلغاء الدور: ${formatDbErrorHint(err)}`);
+        return;
+      }
+    }
+
     setAppointments((prev) =>
       prev.map((a) => (a.id === id ? { ...a, status: 'cancelled' } : a))
     );
     await pushNotification(
       'barber',
       `إلغاء دور #${target.ticket_number}`,
-      `قام ${target.customer_name} بإلغاء دوره في الطابور`
+      `قام ${target.customer_name} بإلغاء دوره في الطابور`,
+      target.id
     );
     showToast('تم إلغاء دورك');
   };
@@ -318,6 +778,16 @@ export default function App() {
   const handleUpdateStatus = async (id: string, nextStatus: AppointmentStatus) => {
     const current = appointments.find((a) => a.id === id);
     if (!current) return;
+
+    if (isSupabaseConfigured && dbStatus === 'connected' && salon.id !== DEFAULT_SALON.id) {
+      try {
+        await updateAppointmentStatusInDb(id, nextStatus);
+      } catch (err) {
+        showToast(`تعذر تحديث الحالة: ${formatDbErrorHint(err)}`);
+        return;
+      }
+    }
+
     const updated = appointments.map((a) =>
       a.id === id ? { ...a, status: nextStatus } : a
     );
@@ -331,7 +801,8 @@ export default function App() {
         await pushNotification(
           'customer',
           `أنت التالي! دور #${nextInLine.ticket_number}`,
-          `بدأت خدمة الزبون الذي قبلك (#${current.ticket_number})، يرجى التوجه إلى ${salon.name} — مهلة التأخير 10 دقائق.`
+          `بدأت خدمة الزبون الذي قبلك (#${current.ticket_number})، يرجى التوجه إلى ${salon.name} — مهلة التأخير 10 دقائق.`,
+          nextInLine.id
         );
         showToast(
           `تم بدء خدمة #${current.ticket_number} وإشعار التالي (#${nextInLine.ticket_number} - ${nextInLine.customer_name})`
@@ -342,16 +813,56 @@ export default function App() {
     showToast('تم تحديث الحالة');
   };
 
-  const handleSetSalonStatus = (st: SalonStatus) => {
-    setSalon((prev) => ({ ...prev, status: st }));
+  const handleSetSalonStatus = async (st: SalonStatus) => {
+    if (isSupabaseConfigured && dbStatus === 'connected' && salon.id !== DEFAULT_SALON.id) {
+      try {
+        const updated = await updateSalonInDb(salon.id, { status: st });
+        setSalon(updated);
+      } catch (err) {
+        showToast(`تعذر تحديث حالة الصالون: ${formatDbErrorHint(err)}`);
+        return;
+      }
+    } else {
+      setSalon((prev) => ({ ...prev, status: st }));
+    }
     showToast(st === 'open' ? 'تم إعادة فتح الحجز للزبائن' : SALON_STATUS_META[st].notice);
   };
 
-  const handleBarberLogin = () => {
+  const handleBarberLogin = async () => {
     if (!loginSalonName.trim()) {
       showToast('يرجى كتابة اسم الصالون');
       return;
     }
+
+    const barberNames =
+      loginMode === 'solo'
+        ? [loginBarberName.trim() || 'الحلاق']
+        : loginBarbersDraft.filter((n) => n.trim());
+
+    if (isSupabaseConfigured && dbStatus === 'connected') {
+      setIsBusy(true);
+      try {
+        const savedSalon = await loginOrCreateSalon({
+          name: loginSalonName.trim(),
+          phone: loginSalonPhone.trim() || DEFAULT_SALON.phone,
+          mode: loginMode,
+          barberNames,
+        });
+        await refreshActiveSalon(savedSalon.id);
+        await refreshSalonsDirectory();
+        if (typeof window !== 'undefined') {
+          window.localStorage.setItem(BARBER_SALON_STORAGE_KEY, savedSalon.id);
+        }
+        setBarberLoggedIn(true);
+        showToast(`مرحباً بك في ${savedSalon.name}`);
+      } catch (err) {
+        showToast(`تعذر الدخول إلى قاعدة البيانات: ${formatDbErrorHint(err)}`);
+      } finally {
+        setIsBusy(false);
+      }
+      return;
+    }
+
     const newBarbers: Barber[] =
       loginMode === 'solo'
         ? [
@@ -385,14 +896,46 @@ export default function App() {
     showToast(`مرحباً بك في ${loginSalonName.trim()}`);
   };
 
-  const handleSaveService = () => {
+  const handleSaveService = async () => {
     const price = parseFloat(svcPrice);
     const duration = parseInt(svcDuration, 10) || 20;
     if (!svcName.trim() || isNaN(price) || price <= 0) {
       showToast('أدخل اسم الخدمة وسعراً صحيحاً');
       return;
     }
-    if (editingServiceId) {
+
+    if (isSupabaseConfigured && dbStatus === 'connected' && salon.id !== DEFAULT_SALON.id) {
+      setIsBusy(true);
+      try {
+        if (editingServiceId) {
+          const updated = await updateServiceInDb(
+            editingServiceId,
+            svcName.trim(),
+            price,
+            duration
+          );
+          setServices((prev) =>
+            prev.map((s) => (s.id === editingServiceId ? updated : s))
+          );
+          showToast('تم تعديل الخدمة');
+        } else {
+          const created = await createServiceInDb(
+            salon.id,
+            svcName.trim(),
+            price,
+            duration
+          );
+          setServices((prev) => [...prev, created]);
+          showToast('تمت إضافة الخدمة');
+        }
+      } catch (err) {
+        showToast(`تعذر حفظ الخدمة: ${formatDbErrorHint(err)}`);
+        setIsBusy(false);
+        return;
+      } finally {
+        setIsBusy(false);
+      }
+    } else if (editingServiceId) {
       setServices((prev) =>
         prev.map((s) =>
           s.id === editingServiceId ? { ...s, name: svcName.trim(), price, duration } : s
@@ -406,28 +949,88 @@ export default function App() {
       ]);
       showToast('تمت إضافة الخدمة');
     }
+
     setEditingServiceId(null);
     setSvcName('');
     setSvcPrice('');
     setSvcDuration('');
   };
 
-  const handleAddWalkin = () => {
+  const handleDeleteService = async (id: string) => {
+    if (services.length <= 1) return;
+    if (isSupabaseConfigured && dbStatus === 'connected' && salon.id !== DEFAULT_SALON.id) {
+      try {
+        await deleteServiceInDb(id);
+      } catch (err) {
+        showToast(`تعذر حذف الخدمة: ${formatDbErrorHint(err)}`);
+        return;
+      }
+    }
+    setServices((prev) => prev.filter((x) => x.id !== id));
+    showToast('تم حذف الخدمة');
+  };
+
+  const handleAddWalkin = async () => {
     if (!walkinName.trim()) {
       showToast('أدخل اسم الزبون');
       return;
     }
     const svc = services.find((s) => s.id === walkinServiceId) || services[0];
+    const primaryBarber = barbers[0];
+    if (!svc || !primaryBarber) {
+      showToast('أضف خدمة وحلاقاً أولاً');
+      return;
+    }
+
+    if (isSupabaseConfigured && dbStatus === 'connected' && salon.id !== DEFAULT_SALON.id) {
+      setIsBusy(true);
+      try {
+        const { appointment, nextTicket } = await bookAppointmentInDb({
+          salonId: salon.id,
+          barberId: primaryBarber.id,
+          serviceId: svc.id,
+          serviceName: svc.name,
+          barberName: primaryBarber.name,
+          customerName: walkinName.trim(),
+          customerPhone: 'حضوري',
+          kidsCount: 0,
+          totalPrice: svc.price,
+          durationMinutes: svc.duration,
+          fallbackTicket: salon.next_ticket,
+          myIds: myIdsRef.current,
+        });
+        setAppointments((prev) => {
+          const exists = prev.some((a) => a.id === appointment.id);
+          const next = exists
+            ? prev.map((a) => (a.id === appointment.id ? appointment : a))
+            : [...prev, appointment];
+          return next.sort((a, b) => a.ticket_number - b.ticket_number);
+        });
+        setSalon((prev) => ({
+          ...prev,
+          next_ticket: Math.max(prev.next_ticket, nextTicket),
+        }));
+        setWalkinName('');
+        setWalkinOpen(false);
+        showToast(`تمت إضافة ${appointment.customer_name} برقم #${appointment.ticket_number}`);
+      } catch (err) {
+        showToast(`تعذر إضافة الزبون: ${formatDbErrorHint(err)}`);
+      } finally {
+        setIsBusy(false);
+      }
+      return;
+    }
+
     const ticket = salon.next_ticket;
     setAppointments((prev) => [
       ...prev,
       {
         id: `a-${Date.now()}`,
         salon_id: salon.id,
-        barber_id: barbers[0].id,
+        barber_id: primaryBarber.id,
         service_id: svc.id,
         service_name: svc.name,
-        barber_name: barbers[0].name,
+        barber_name: primaryBarber.name,
         ticket_number: ticket,
         customer_name: walkinName.trim(),
         customer_phone: 'حضوري',
@@ -444,10 +1047,77 @@ export default function App() {
     showToast(`تمت إضافة ${walkinName.trim()} برقم #${ticket}`);
   };
 
-  const searchMatches =
-    !searchPhone.trim() ||
-    salon.phone.replace(/\s+/g, '').includes(searchPhone.replace(/\s+/g, '')) ||
-    salon.name.includes(searchPhone.trim());
+  const handleSaveSettings = async () => {
+    const nextName = settingsName.trim() || salon.name;
+    const nextPhone = settingsPhone.trim().replace(/\s+/g, '') || salon.phone;
+
+    if (isSupabaseConfigured && dbStatus === 'connected' && salon.id !== DEFAULT_SALON.id) {
+      setIsBusy(true);
+      try {
+        const updated = await updateSalonInDb(salon.id, {
+          name: nextName,
+          phone: nextPhone,
+        });
+        setSalon(updated);
+        setSalonsList((prev) =>
+          prev.map((s) => (s.id === updated.id ? updated : s))
+        );
+        showToast('تم حفظ الإعدادات');
+      } catch (err) {
+        showToast(`تعذر حفظ الإعدادات: ${formatDbErrorHint(err)}`);
+      } finally {
+        setIsBusy(false);
+      }
+      return;
+    }
+
+    setSalon((prev) => ({ ...prev, name: nextName, phone: nextPhone }));
+    showToast('تم حفظ الإعدادات');
+  };
+
+  const handleMarkNotificationsRead = () => {
+    const hasUnread = notifications.some((n) => n.target_role === role && !n.is_read);
+    if (!hasUnread) return;
+    setNotifications((prev) =>
+      prev.map((n) => (n.target_role === role ? { ...n, is_read: true } : n))
+    );
+    if (isSupabaseConfigured && dbStatus === 'connected' && salon.id !== DEFAULT_SALON.id) {
+      void markNotificationsReadInDb(salon.id, role).catch(() => {});
+    }
+  };
+
+  const handleClearNotifications = () => {
+    setNotifications((prev) => prev.filter((n) => n.target_role !== role));
+    if (isSupabaseConfigured && dbStatus === 'connected' && salon.id !== DEFAULT_SALON.id) {
+      void clearNotificationsInDb(salon.id, role).catch(() => {});
+    }
+  };
+
+  const handleLogout = () => {
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem(BARBER_SALON_STORAGE_KEY);
+    }
+    setBarberLoggedIn(false);
+  };
+
+  const visibleSalons = useMemo(() => {
+    const source = isSupabaseConfigured && dbStatus === 'connected' ? salonsList : [salon];
+    const query = searchPhone.trim();
+    if (!query) return source;
+    const compact = query.replace(/\s+/g, '');
+    return source.filter(
+      (s) =>
+        s.phone.replace(/\s+/g, '').includes(compact) ||
+        s.name.toLowerCase().includes(query.toLowerCase())
+    );
+  }, [dbStatus, salon, salonsList, searchPhone]);
+
+  const dbStatusMeta = {
+    preview: { text: 'وضع المعاينة المحلية (جاهز للربط)', color: 'text-slate-400' },
+    connecting: { text: 'جاري الاتصال بقاعدة البيانات...', color: 'text-amber-400' },
+    connected: { text: 'متصل بقاعدة البيانات الفورية', color: 'text-emerald-400' },
+    error: { text: 'تعذر الاتصال بقاعدة البيانات', color: 'text-rose-400' },
+  }[dbStatus];
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 pb-10">
@@ -462,9 +1132,9 @@ export default function App() {
               <h1 className="text-lg font-bold tracking-tight truncate">
                 {role === 'customer' && custScreen === 'search' ? 'حلاقي' : salon.name}
               </h1>
-              <p className="text-xs text-slate-400 truncate flex items-center gap-1">
-                <Database className="w-3 h-3" />
-                {isSupabaseConfigured ? 'متصل بقاعدة البيانات الفورية' : 'وضع المعاينة المحلية (جاهز للربط)'}
+              <p className={`text-xs truncate flex items-center gap-1 ${dbStatusMeta.color}`}>
+                <Database className="w-3 h-3 shrink-0" />
+                {dbStatusMeta.text}
               </p>
             </div>
           </div>
@@ -473,14 +1143,8 @@ export default function App() {
             <NotificationBell
               role={role}
               notifications={notifications}
-              onMarkRead={() =>
-                setNotifications((prev) =>
-                  prev.map((n) => (n.target_role === role ? { ...n, is_read: true } : n))
-                )
-              }
-              onClear={() =>
-                setNotifications((prev) => prev.filter((n) => n.target_role !== role))
-              }
+              onMarkRead={handleMarkNotificationsRead}
+              onClear={handleClearNotifications}
               onNotifyEnabled={(ok) =>
                 showToast(ok ? 'تم تفعيل إشعارات الهاتف الفورية' : 'لم يتم منح إذن الإشعارات')
               }
@@ -506,6 +1170,23 @@ export default function App() {
           </div>
         </header>
 
+        {/* DB Error Diagnostic Banner */}
+        {dbStatus === 'error' && dbError && (
+          <div className="bg-rose-500/10 border border-rose-500/40 rounded-2xl p-3.5 flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2 min-w-0">
+              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+              <p className="text-xs text-rose-200 leading-relaxed">{dbError}</p>
+            </div>
+            <button
+              onClick={() => void bootstrapDatabase()}
+              className="px-2.5 py-1.5 rounded-xl bg-slate-950 border border-rose-500/40 text-rose-300 text-xs font-bold shrink-0 flex items-center gap-1"
+            >
+              <RefreshCw className="w-3 h-3" />
+              إعادة
+            </button>
+          </div>
+        )}
+
         {/* QR Modal */}
         {qrOpen && (
           <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
@@ -521,9 +1202,10 @@ export default function App() {
               </div>
               <button
                 onClick={() => {
+                  const target = visibleSalons[0] || salon;
                   setQrOpen(false);
-                  setCustScreen('salon');
-                  showToast(`تم العثور على ${salon.name} عبر QR`);
+                  void handleSelectSalon(target);
+                  showToast(`تم العثور على ${target.name} عبر QR`);
                 }}
                 className="w-full py-2.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold"
               >
@@ -575,32 +1257,45 @@ export default function App() {
 
                 <div className="space-y-2.5">
                   <h3 className="text-xs font-bold text-slate-400 px-1">صالونات متاحة للبحث</h3>
-                  {searchMatches ? (
-                    <button
-                      onClick={() => setCustScreen('salon')}
-                      className="w-full text-right bg-slate-900 border border-slate-800 hover:border-amber-400/60 rounded-2xl p-4 flex items-center justify-between gap-3 transition-colors"
-                    >
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-bold">{salon.name}</span>
-                          <span className={`text-xs font-semibold ${statusMeta.colorClass}`}>
-                            • {statusMeta.badge}
+                  {visibleSalons.length > 0 ? (
+                    visibleSalons.map((item) => {
+                      const itemMeta = SALON_STATUS_META[item.status] || SALON_STATUS_META.open;
+                      const waitingCount =
+                        isSupabaseConfigured && dbStatus === 'connected'
+                          ? waitingCounts[item.id] ?? 0
+                          : waitingAppointments.length;
+                      return (
+                        <button
+                          key={item.id}
+                          disabled={isBusy}
+                          onClick={() => void handleSelectSalon(item)}
+                          className="w-full text-right bg-slate-900 border border-slate-800 hover:border-amber-400/60 rounded-2xl p-4 flex items-center justify-between gap-3 transition-colors disabled:opacity-60"
+                        >
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-bold">{item.name}</span>
+                              <span className={`text-xs font-semibold ${itemMeta.colorClass}`}>
+                                • {itemMeta.badge}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-400 font-mono" dir="ltr">
+                              {item.phone}
+                            </p>
+                            <p className="text-xs text-slate-400">
+                              في الانتظار الآن: {waitingCount} زبائن
+                            </p>
+                          </div>
+                          <span className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold">
+                            دخول
                           </span>
-                        </div>
-                        <p className="text-xs text-slate-400 font-mono" dir="ltr">
-                          {salon.phone}
-                        </p>
-                        <p className="text-xs text-slate-400">
-                          في الانتظار الآن: {waitingAppointments.length} زبائن
-                        </p>
-                      </div>
-                      <span className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold">
-                        دخول
-                      </span>
-                    </button>
+                        </button>
+                      );
+                    })
                   ) : (
                     <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 text-center text-xs text-slate-400">
-                      لم يتم العثور على صالون مطابق.
+                      {dbStatus === 'connecting'
+                        ? 'جاري تحميل الصالونات من قاعدة البيانات...'
+                        : 'لم يتم العثور على صالون مطابق.'}
                     </div>
                   )}
                 </div>
@@ -692,7 +1387,7 @@ export default function App() {
                             key={s.id}
                             onClick={() => setSelectedServiceId(s.id)}
                             className={`text-right p-3.5 rounded-2xl border transition-all ${
-                              s.id === selectedServiceId
+                              s.id === selectedService?.id
                                 ? 'bg-slate-900 border-amber-400'
                                 : 'bg-slate-900 border-slate-800'
                             }`}
@@ -717,7 +1412,7 @@ export default function App() {
                             key={b.id}
                             onClick={() => setSelectedBarberId(b.id)}
                             className={`text-right p-3.5 rounded-2xl border flex items-center justify-between gap-2 transition-all ${
-                              b.id === selectedBarberId
+                              b.id === selectedBarber?.id
                                 ? 'bg-slate-900 border-amber-400'
                                 : 'bg-slate-900 border-slate-800'
                             }`}
@@ -799,11 +1494,11 @@ export default function App() {
                       </div>
 
                       <button
-                        disabled={!isBookingOpen}
-                        onClick={handleConfirmBooking}
+                        disabled={!isBookingOpen || isBusy}
+                        onClick={() => void handleConfirmBooking()}
                         className="w-full py-3 rounded-2xl bg-amber-400 text-slate-950 text-sm font-bold disabled:opacity-40"
                       >
-                        احجز دورك الآن
+                        {isBusy ? 'جاري تأكيد الحجز...' : 'احجز دورك الآن'}
                       </button>
                     </div>
                   </div>
@@ -829,7 +1524,7 @@ export default function App() {
                             salonName={salon.name}
                             aheadCount={aheadList.length}
                             estMinutes={estMins}
-                            onCancel={handleCancelAppointment}
+                            onCancel={(id) => void handleCancelAppointment(id)}
                           />
                         );
                       })
@@ -940,10 +1635,11 @@ export default function App() {
               )}
 
               <button
-                onClick={handleBarberLogin}
-                className="w-full py-3 rounded-2xl bg-amber-400 text-slate-950 text-sm font-bold"
+                disabled={isBusy}
+                onClick={() => void handleBarberLogin()}
+                className="w-full py-3 rounded-2xl bg-amber-400 text-slate-950 text-sm font-bold disabled:opacity-50"
               >
-                دخول وفتح لوحة التحكم
+                {isBusy ? 'جاري الدخول...' : 'دخول وفتح لوحة التحكم'}
               </button>
             </div>
           </main>
@@ -973,7 +1669,7 @@ export default function App() {
                 ))}
               </div>
               <button
-                onClick={() => handleSetSalonStatus(isBookingOpen ? 'paused' : 'open')}
+                onClick={() => void handleSetSalonStatus(isBookingOpen ? 'paused' : 'open')}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
                   isBookingOpen
                     ? 'border-rose-500/50 text-rose-400'
@@ -1006,7 +1702,7 @@ export default function App() {
                     ).map((s) => (
                       <button
                         key={s.id}
-                        onClick={() => handleSetSalonStatus(s.id)}
+                        onClick={() => void handleSetSalonStatus(s.id)}
                         className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
                           salon.status === s.id
                             ? 'bg-amber-400 text-slate-950 border-amber-400'
@@ -1099,74 +1795,81 @@ export default function App() {
                       </select>
                     </div>
                     <button
-                      onClick={handleAddWalkin}
-                      className="w-full py-2.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold"
+                      disabled={isBusy}
+                      onClick={() => void handleAddWalkin()}
+                      className="w-full py-2.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold disabled:opacity-50"
                     >
-                      إضافة إلى الطابور
+                      {isBusy ? 'جاري الإضافة...' : 'إضافة إلى الطابور'}
                     </button>
                   </div>
                 )}
 
                 <div className="space-y-2.5">
-                  {filteredQueue.map((a) => (
-                    <div
-                      key={a.id}
-                      className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <p className="text-sm font-bold flex items-center gap-2 flex-wrap">
-                            <span>
-                              #{a.ticket_number} • {a.customer_name}
-                            </span>
-                            {a.kids_count > 0 && (
-                              <span className="text-xs px-2 py-0.5 rounded-full bg-amber-400/10 border border-amber-400/40 text-amber-300">
-                                {kidsLabel(a.kids_count)}
-                              </span>
-                            )}
-                          </p>
-                          <p className="text-xs text-slate-400 mt-0.5">
-                            {a.service_name} ({a.total_price} د.ل) • {a.customer_phone}
-                          </p>
-                        </div>
-                        <span className="text-xs font-semibold text-amber-400">
-                          {a.status === 'waiting'
-                            ? 'انتظار'
-                            : a.status === 'in_progress'
-                            ? 'جاري الآن'
-                            : a.status === 'done'
-                            ? 'مكتمل'
-                            : 'ملغي'}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        {a.status === 'waiting' && (
-                          <>
-                            <button
-                              onClick={() => handleUpdateStatus(a.id, 'in_progress')}
-                              className="px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold"
-                            >
-                              بدء الحلاقة
-                            </button>
-                            <button
-                              onClick={() => handleUpdateStatus(a.id, 'cancelled')}
-                              className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-rose-400 text-xs font-semibold"
-                            >
-                              إلغاء
-                            </button>
-                          </>
-                        )}
-                        {a.status === 'in_progress' && (
-                          <button
-                            onClick={() => handleUpdateStatus(a.id, 'done')}
-                            className="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-bold"
-                          >
-                            إتمام الخدمة
-                          </button>
-                        )}
-                      </div>
+                  {filteredQueue.length === 0 ? (
+                    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 text-center text-xs text-slate-400">
+                      لا توجد حجوزات في هذه القائمة حالياً.
                     </div>
-                  ))}
+                  ) : (
+                    filteredQueue.map((a) => (
+                      <div
+                        key={a.id}
+                        className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-bold flex items-center gap-2 flex-wrap">
+                              <span>
+                                #{a.ticket_number} • {a.customer_name}
+                              </span>
+                              {a.kids_count > 0 && (
+                                <span className="text-xs px-2 py-0.5 rounded-full bg-amber-400/10 border border-amber-400/40 text-amber-300">
+                                  {kidsLabel(a.kids_count)}
+                                </span>
+                              )}
+                            </p>
+                            <p className="text-xs text-slate-400 mt-0.5">
+                              {a.service_name} ({a.total_price} د.ل) • {a.customer_phone}
+                            </p>
+                          </div>
+                          <span className="text-xs font-semibold text-amber-400">
+                            {a.status === 'waiting'
+                              ? 'انتظار'
+                              : a.status === 'in_progress'
+                              ? 'جاري الآن'
+                              : a.status === 'done'
+                              ? 'مكتمل'
+                              : 'ملغي'}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {a.status === 'waiting' && (
+                            <>
+                              <button
+                                onClick={() => void handleUpdateStatus(a.id, 'in_progress')}
+                                className="px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold"
+                              >
+                                بدء الحلاقة
+                              </button>
+                              <button
+                                onClick={() => void handleUpdateStatus(a.id, 'cancelled')}
+                                className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-rose-400 text-xs font-semibold"
+                              >
+                                إلغاء
+                              </button>
+                            </>
+                          )}
+                          {a.status === 'in_progress' && (
+                            <button
+                              onClick={() => void handleUpdateStatus(a.id, 'done')}
+                              className="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-bold"
+                            >
+                              إتمام الخدمة
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))
+                  )}
                 </div>
               </div>
             )}
@@ -1201,10 +1904,11 @@ export default function App() {
                     />
                   </div>
                   <button
-                    onClick={handleSaveService}
-                    className="w-full py-2.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold"
+                    disabled={isBusy}
+                    onClick={() => void handleSaveService()}
+                    className="w-full py-2.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold disabled:opacity-50"
                   >
-                    حفظ الخدمة
+                    {isBusy ? 'جاري الحفظ...' : 'حفظ الخدمة'}
                   </button>
                 </div>
                 <div className="space-y-2.5">
@@ -1232,10 +1936,7 @@ export default function App() {
                           تعديل
                         </button>
                         <button
-                          onClick={() =>
-                            services.length > 1 &&
-                            setServices((p) => p.filter((x) => x.id !== s.id))
-                          }
+                          onClick={() => void handleDeleteService(s.id)}
                           className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-xs font-semibold text-rose-400"
                         >
                           حذف
@@ -1286,17 +1987,11 @@ export default function App() {
                     className="w-full px-3 py-2 rounded-xl text-sm bg-slate-950 border border-slate-800"
                   />
                   <button
-                    onClick={() => {
-                      setSalon((prev) => ({
-                        ...prev,
-                        name: settingsName.trim() || prev.name,
-                        phone: settingsPhone.trim() || prev.phone,
-                      }));
-                      showToast('تم حفظ الإعدادات');
-                    }}
-                    className="w-full py-2.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold"
+                    disabled={isBusy}
+                    onClick={() => void handleSaveSettings()}
+                    className="w-full py-2.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold disabled:opacity-50"
                   >
-                    حفظ التغييرات
+                    {isBusy ? 'جاري الحفظ...' : 'حفظ التغييرات'}
                   </button>
                 </div>
 
@@ -1306,7 +2001,7 @@ export default function App() {
                     <p className="text-xs text-slate-400">العودة لشاشة دخول الحلاق</p>
                   </div>
                   <button
-                    onClick={() => setBarberLoggedIn(false)}
+                    onClick={handleLogout}
                     className="px-3 py-1.5 rounded-xl border border-rose-500/50 text-rose-400 text-xs font-bold flex items-center gap-1"
                   >
                     <LogOut className="w-3.5 h-3.5" />
