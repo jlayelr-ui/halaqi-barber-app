@@ -171,6 +171,9 @@ function getErrorMessage(err: unknown): string {
 function formatDbErrorHint(err: unknown): string {
   const msg = getErrorMessage(err);
   const lower = msg.toLowerCase();
+  if (lower.includes('permission denied') || lower.includes('42501')) {
+    return 'لا توجد صلاحية وصول للجداول (42501). يرجى إعادة تشغيل schema.sql المحدّث الذي يتضمن أوامر GRANT.';
+  }
   if (lower.includes('relation') || lower.includes('schema cache') || lower.includes('does not exist')) {
     return 'الجداول غير موجودة بعد في Supabase. يرجى تشغيل ملف schema.sql في SQL Editor.';
   }

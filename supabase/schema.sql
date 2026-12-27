@@ -74,7 +74,16 @@ create index if not exists idx_services_salon_id on public.services(salon_id);
 create index if not exists idx_appointments_salon_ticket on public.appointments(salon_id, ticket_number);
 create index if not exists idx_notifications_salon_created on public.notifications(salon_id, created_at desc);
 
--- Enable Row Level Security (Open policies for quick start; tighten with Supabase Auth for production)
+-- Enable Row Level Security & explicit grants (needed for Supabase publishable/anon keys)
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table
+  public.salons,
+  public.barbers,
+  public.services,
+  public.appointments,
+  public.notifications
+to anon, authenticated;
+
 alter table public.salons enable row level security;
 alter table public.barbers enable row level security;
 alter table public.services enable row level security;
