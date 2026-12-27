@@ -8,8 +8,7 @@
   "theme_color": "#0f172a",
   "dir": "rtl",
   "lang": "ar",
-  "orientation": "portrait"
-}
+  "orientation": "portrait",
   "icons": [
     {
       "src": "/icon-192.png",
@@ -24,3 +23,4 @@
       "purpose": "any maskable"
     }
   ]
+}
