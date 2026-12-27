@@ -1,0 +1,12 @@
+{
+  "name": "حلاقي - طابور الحلاقة المباشر",
+  "short_name": "حلاقي",
+  "description": "تطبيق احترافي لإدارة طابور الحلاقة المباشر وحجز الزبائن وإشعاراتهم",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#0f172a",
+  "dir": "rtl",
+  "lang": "ar",
+  "orientation": "portrait"
+}
