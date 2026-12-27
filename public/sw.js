@@ -6,6 +6,12 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim());
 });
 
+// Required by some browsers to show the PWA install prompt
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
+  event.respondWith(fetch(event.request));
+});
+
 // Handle Push Notifications from backend/FCM/Supabase Edge Function
 self.addEventListener('push', (event) => {
   let data = { title: 'حلاقي', body: 'لديك إشعار جديد' };
