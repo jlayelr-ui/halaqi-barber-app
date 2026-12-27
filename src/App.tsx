@@ -11,6 +11,7 @@ import {
   LogOut,
   Database,
 } from 'lucide-react';
+import { SpeedInsights } from '@vercel/speed-insights/react';
 import type {
   Appointment,
   AppointmentStatus,
@@ -1316,6 +1317,7 @@ export default function App() {
           </main>
         )}
       </div>
+      <SpeedInsights />
     </div>
   );
 }
