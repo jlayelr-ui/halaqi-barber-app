@@ -11,9 +11,9 @@ create table if not exists public.salons (
   phone text not null unique,
   mode text not null default 'solo' check (mode in ('solo', 'salon')),
   status text not null default 'open' check (status in ('open', 'paused', 'prayer', 'meal', 'left', 'off_today')),
-  kids_price numeric(10, 2) not null default 15,
-  kids_duration integer not null default 15,
-  next_ticket integer not null default 101,
+  kids_price numeric(10, 2) not null default 15 check (kids_price >= 0),
+  kids_duration integer not null default 15 check (kids_duration > 0),
+  next_ticket integer not null default 101 check (next_ticket >= 1),
   created_at timestamptz not null default now()
 );
 
@@ -23,7 +23,7 @@ create table if not exists public.barbers (
   salon_id uuid not null references public.salons(id) on delete cascade,
   name text not null,
   role text not null default 'حلاق',
-  rating numeric(2, 1) not null default 4.9,
+  rating numeric(2, 1) not null default 4.9 check (rating >= 0 and rating <= 5),
   active boolean not null default true,
   created_at timestamptz not null default now()
 );
@@ -33,8 +33,8 @@ create table if not exists public.services (
   id uuid primary key default gen_random_uuid(),
   salon_id uuid not null references public.salons(id) on delete cascade,
   name text not null,
-  price numeric(10, 2) not null,
-  duration integer not null default 20,
+  price numeric(10, 2) not null check (price >= 0),
+  duration integer not null default 20 check (duration > 0),
   created_at timestamptz not null default now()
 );
 
@@ -46,12 +46,12 @@ create table if not exists public.appointments (
   service_id uuid references public.services(id) on delete set null,
   service_name text not null,
   barber_name text not null,
-  ticket_number integer not null,
+  ticket_number integer not null check (ticket_number >= 1),
   customer_name text not null,
   customer_phone text not null default '—',
-  kids_count integer not null default 0,
-  total_price numeric(10, 2) not null,
-  duration_minutes integer not null default 20,
+  kids_count integer not null default 0 check (kids_count >= 0),
+  total_price numeric(10, 2) not null check (total_price >= 0),
+  duration_minutes integer not null default 20 check (duration_minutes > 0),
   status text not null default 'waiting' check (status in ('waiting', 'in_progress', 'done', 'cancelled')),
   created_at timestamptz not null default now()
 );
@@ -68,11 +68,16 @@ create table if not exists public.notifications (
   created_at timestamptz not null default now()
 );
 
--- Helpful Indexes
+-- Helpful Indexes (unique ticket per salon prevents duplicates under concurrency)
 create index if not exists idx_barbers_salon_id on public.barbers(salon_id);
 create index if not exists idx_services_salon_id on public.services(salon_id);
-create index if not exists idx_appointments_salon_ticket on public.appointments(salon_id, ticket_number);
+create unique index if not exists uq_appointments_salon_ticket on public.appointments(salon_id, ticket_number);
+create index if not exists idx_appointments_salon_status on public.appointments(salon_id, status);
 create index if not exists idx_notifications_salon_created on public.notifications(salon_id, created_at desc);
+
+-- Required for Supabase Realtime DELETE filters on non-PK columns (e.g. salon_id=eq...)
+alter table public.appointments replica identity full;
+alter table public.notifications replica identity full;
 
 -- Enable Row Level Security & explicit grants (needed for Supabase publishable/anon keys)
 grant usage on schema public to anon, authenticated;
@@ -121,6 +126,7 @@ create or replace function public.book_appointment(
 returns public.appointments
 language plpgsql
 security invoker
+set search_path = public
 as $$
 declare
   v_ticket integer;
@@ -159,7 +165,7 @@ begin
     p_customer_name,
     coalesce(nullif(trim(p_customer_phone), ''), '—'),
     greatest(coalesce(p_kids_count, 0), 0),
-    p_total_price,
+    greatest(coalesce(p_total_price, 0), 0),
     greatest(coalesce(p_duration_minutes, 20), 1),
     'waiting'
   )

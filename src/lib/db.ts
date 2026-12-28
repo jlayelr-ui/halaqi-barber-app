@@ -5,7 +5,6 @@ import type {
   NotificationItem,
   Salon,
   SalonMode,
-  SalonStatus,
   Service,
 } from '../types';
 import { supabase } from './supabase';
@@ -24,13 +23,17 @@ function requireClient() {
   return supabase;
 }
 
+export function normalizePhone(phone: string): string {
+  return phone.replace(/\s+/g, '').trim();
+}
+
 export function normalizeSalon(row: Record<string, unknown>): Salon {
   return {
     id: String(row.id),
     name: String(row.name ?? ''),
     phone: String(row.phone ?? ''),
     mode: (row.mode === 'solo' ? 'solo' : 'salon') as SalonMode,
-    status: String(row.status ?? 'open') as SalonStatus,
+    status: String(row.status ?? 'open') as Salon['status'],
     kids_price: Number(row.kids_price ?? 15),
     kids_duration: Number(row.kids_duration ?? 15),
     next_ticket: Number(row.next_ticket ?? 101),
@@ -104,6 +107,19 @@ export async function fetchSalons(): Promise<Salon[]> {
   return (data ?? []).map((row) => normalizeSalon(row as Record<string, unknown>));
 }
 
+export async function findSalonByPhone(phone: string): Promise<Salon | null> {
+  const client = requireClient();
+  const cleanPhone = normalizePhone(phone);
+  if (!cleanPhone) return null;
+  const { data, error } = await client
+    .from('salons')
+    .select('*')
+    .eq('phone', cleanPhone)
+    .maybeSingle();
+  if (error) throw error;
+  return data ? normalizeSalon(data as Record<string, unknown>) : null;
+}
+
 export async function fetchSalonDetails(
   salonId: string,
   myIds: Set<string>
@@ -138,7 +154,7 @@ export async function fetchSalonDetails(
       .select('*')
       .eq('salon_id', salonId)
       .order('created_at', { ascending: false })
-      .limit(50),
+      .limit(100),
   ]);
 
   if (salonRes.error) throw salonRes.error;
@@ -179,92 +195,72 @@ export async function fetchWaitingCounts(): Promise<Record<string, number>> {
   return counts;
 }
 
-export async function loginOrCreateSalon(params: {
+export async function registerSalonInDb(params: {
   name: string;
   phone: string;
   mode: SalonMode;
   barberNames: string[];
 }): Promise<Salon> {
   const client = requireClient();
-  const cleanPhone = params.phone.replace(/\s+/g, '');
+  const cleanPhone = normalizePhone(params.phone);
   const cleanName = params.name.trim();
+
+  if (!cleanPhone) {
+    throw new Error('يرجى إدخال رقم هاتف الصالون');
+  }
+  if (!cleanName) {
+    throw new Error('يرجى كتابة اسم الصالون');
+  }
 
   const { data: existing, error: findError } = await client
     .from('salons')
-    .select('*')
+    .select('id, name')
     .eq('phone', cleanPhone)
     .maybeSingle();
   if (findError) throw findError;
 
-  let salon: Salon;
   if (existing) {
-    const { data: updated, error: updateError } = await client
-      .from('salons')
-      .update({ name: cleanName, mode: params.mode })
-      .eq('id', existing.id)
-      .select('*')
-      .single();
-    if (updateError) throw updateError;
-    salon = normalizeSalon(updated as Record<string, unknown>);
-  } else {
-    const { data: created, error: createError } = await client
-      .from('salons')
-      .insert({
-        name: cleanName,
-        phone: cleanPhone,
-        mode: params.mode,
-        status: 'open',
-        kids_price: 15,
-        kids_duration: 15,
-        next_ticket: 101,
-      })
-      .select('*')
-      .single();
-    if (createError) throw createError;
-    salon = normalizeSalon(created as Record<string, unknown>);
-  }
-
-  const { data: currentBarbers, error: barbersError } = await client
-    .from('barbers')
-    .select('id, name')
-    .eq('salon_id', salon.id)
-    .eq('active', true);
-  if (barbersError) throw barbersError;
-
-  const existingNames = new Set((currentBarbers ?? []).map((b) => String(b.name).trim()));
-  const namesToInsert = params.barberNames
-    .map((n) => n.trim())
-    .filter((n) => n && !existingNames.has(n));
-
-  if ((currentBarbers ?? []).length === 0 || (!existing && namesToInsert.length > 0)) {
-    const roleLabel = params.mode === 'solo' ? 'حلاق' : 'حلاق في الصالون';
-    const seedNames = namesToInsert.length > 0 ? namesToInsert : ['الحلاق'];
-    const { error: insertBarbersError } = await client.from('barbers').insert(
-      seedNames.map((name) => ({
-        salon_id: salon.id,
-        name,
-        role: roleLabel,
-        rating: 4.9,
-      }))
+    throw new Error(
+      `DUPLICATE_PHONE:رقم الهاتف مسجّل مسبقاً باسم "${String(existing.name)}". استخدم تبويب "دخول" بدلاً من تسجيل صالون جديد.`
     );
-    if (insertBarbersError) throw insertBarbersError;
   }
 
-  const { count: serviceCount, error: svcCountError } = await client
-    .from('services')
-    .select('id', { count: 'exact', head: true })
-    .eq('salon_id', salon.id);
-  if (svcCountError) throw svcCountError;
+  const { data: created, error: createError } = await client
+    .from('salons')
+    .insert({
+      name: cleanName,
+      phone: cleanPhone,
+      mode: params.mode,
+      status: 'open',
+      kids_price: 15,
+      kids_duration: 15,
+      next_ticket: 101,
+    })
+    .select('*')
+    .single();
+  if (createError) throw createError;
+  const salon = normalizeSalon(created as Record<string, unknown>);
 
-  if (!serviceCount) {
-    const { error: insertSvcError } = await client.from('services').insert(
-      DEFAULT_SERVICE_TEMPLATES.map((s) => ({
-        salon_id: salon.id,
-        ...s,
-      }))
-    );
-    if (insertSvcError) throw insertSvcError;
-  }
+  const roleLabel = params.mode === 'solo' ? 'حلاق' : 'حلاق في الصالون';
+  const uniqueNames = [...new Set(params.barberNames.map((n) => n.trim()).filter(Boolean))];
+  const seedNames = uniqueNames.length > 0 ? uniqueNames : ['الحلاق'];
+  const { error: insertBarbersError } = await client.from('barbers').insert(
+    seedNames.map((name) => ({
+      salon_id: salon.id,
+      name,
+      role: roleLabel,
+      rating: 4.9,
+    }))
+  );
+  if (insertBarbersError) throw insertBarbersError;
+
+  const { error: insertSvcError } = await client.from('services').insert(
+    DEFAULT_SERVICE_TEMPLATES.map((s) => ({
+      salon_id: salon.id,
+      ...s,
+    }))
+  );
+  if (insertSvcError) throw insertSvcError;
 
   return salon;
 }
@@ -303,7 +299,7 @@ export async function bookAppointmentInDb(params: {
     return { appointment: appt, nextTicket: appt.ticket_number + 1 };
   }
 
-  // Fallback if the user ran an older schema.sql without the book_appointment RPC
+  // Fallback if running against an older schema.sql without the book_appointment RPC
   const isMissingRpc =
     rpcError?.code === 'PGRST202' ||
     rpcError?.message?.toLowerCase().includes('book_appointment');
@@ -360,7 +356,9 @@ export async function updateAppointmentStatusInDb(
 
 export async function updateSalonInDb(
   id: string,
-  patch: Partial<Pick<Salon, 'name' | 'phone' | 'status' | 'mode'>>
+  patch: Partial<
+    Pick<Salon, 'name' | 'phone' | 'status' | 'mode' | 'kids_price' | 'kids_duration'>
+  >
 ): Promise<Salon> {
   const client = requireClient();
   const { data, error } = await client
@@ -371,6 +369,33 @@ export async function updateSalonInDb(
     .single();
   if (error) throw error;
   return normalizeSalon(data as Record<string, unknown>);
+}
+
+export async function addBarberInDb(
+  salonId: string,
+  name: string,
+  role = 'حلاق في الصالون'
+): Promise<Barber> {
+  const client = requireClient();
+  const { data, error } = await client
+    .from('barbers')
+    .insert({
+      salon_id: salonId,
+      name: name.trim(),
+      role: role.trim() || 'حلاق',
+      rating: 4.9,
+      active: true,
+    })
+    .select('*')
+    .single();
+  if (error) throw error;
+  return normalizeBarber(data as Record<string, unknown>);
+}
+
+export async function deactivateBarberInDb(id: string): Promise<void> {
+  const client = requireClient();
+  const { error } = await client.from('barbers').update({ active: false }).eq('id', id);
+  if (error) throw error;
 }
 
 export async function createServiceInDb(
@@ -437,9 +462,20 @@ export async function insertNotificationInDb(
 
 export async function markNotificationsReadInDb(
   salonId: string,
-  targetRole: 'barber' | 'customer'
+  targetRole: 'barber' | 'customer',
+  ids?: string[]
 ): Promise<void> {
   const client = requireClient();
+  if (ids) {
+    if (ids.length === 0) return;
+    const { error } = await client
+      .from('notifications')
+      .update({ is_read: true })
+      .in('id', ids)
+      .eq('is_read', false);
+    if (error) throw error;
+    return;
+  }
   const { error } = await client
     .from('notifications')
     .update({ is_read: true })
@@ -451,9 +487,16 @@ export async function markNotificationsReadInDb(
 
 export async function clearNotificationsInDb(
   salonId: string,
-  targetRole: 'barber' | 'customer'
+  targetRole: 'barber' | 'customer',
+  ids?: string[]
 ): Promise<void> {
   const client = requireClient();
+  if (ids) {
+    if (ids.length === 0) return;
+    const { error } = await client.from('notifications').delete().in('id', ids);
+    if (error) throw error;
+    return;
+  }
   const { error } = await client
     .from('notifications')
     .delete()

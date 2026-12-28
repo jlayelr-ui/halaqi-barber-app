@@ -1,4 +1,4 @@
-self.addEventListener('install', (event) => {
+self.addEventListener('install', () => {
   self.skipWaiting();
 });
 
@@ -6,10 +6,21 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim());
 });
 
-// Required by some browsers to show the PWA install prompt
+// Only intercept same-origin GET requests so cross-origin Supabase/API calls stay untouched
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
-  event.respondWith(fetch(event.request));
+  const { request } = event;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  event.respondWith(
+    fetch(request).catch(() => {
+      if (request.mode === 'navigate') {
+        return fetch('/').catch(() => Response.error());
+      }
+      return Response.error();
+    })
+  );
 });
 
 // Handle Push Notifications from backend/FCM/Supabase Edge Function
@@ -25,6 +36,8 @@ self.addEventListener('push', (event) => {
       body: data.body,
       dir: 'rtl',
       lang: 'ar',
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
       vibrate: [200, 100, 200],
     })
   );

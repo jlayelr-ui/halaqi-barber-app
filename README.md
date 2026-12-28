@@ -1,32 +1,32 @@
-# React + TypeScript + Vite
+# حلاقي (Halaqi) — نظام طابور الحلاقة المباشر
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+تطبيق ويب تقدمي (**PWA**) مبني بـ **React + TypeScript + Vite + Tailwind CSS + Supabase Realtime** لإدارة طابور صالونات الحلاقة، حجز الزبائن، رموز QR الحقيقية، والإشعارات الفورية.
 
-Currently, two official plugins are available:
+## إعداد قاعدة البيانات (Supabase)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+1. أنشئ مشروعاً في Supabase ثم افتح **SQL Editor**.
+2. الصق كامل محتوى ملف [`schema.sql`](./schema.sql) (أو [`supabase/schema.sql`](./supabase/schema.sql)) وشغّله.
+   - السكربت **آمن لإعادة التشغيل** (idempotent) ويتضمن صلاحيات `GRANT` للأدوار `anon` و`authenticated` و`book_appointment` الذرية وتفعيل Realtime و`REPLICA IDENTITY FULL`.
+   - يُنشئ بيانات أولية لصالون **صالون الأناقة** برقم `0912345678`.
 
-## React Compiler
+## متغيرات البيئة (Environment Variables)
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+انسخ `.env.example` إلى `.env` (أو أضفها في إعدادات مشروع **Vercel**):
 
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```env
+VITE_SUPABASE_URL=https://YOUR_PROJECT_ID.supabase.co
+VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_OR_PUBLISHABLE_KEY
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+يدعم التطبيق أيضاً `VITE_SUPABASE_PUBLISHABLE_KEY` كبديل لـ `VITE_SUPABASE_ANON_KEY`.
+
+## التشغيل المحلي والبناء
+
+```bash
+npm install
+npm run dev      # تطوير محلي
+npm run lint     # فحص Oxlint
+npm run build    # فحص TypeScript + بناء الإنتاج
+```
+
+> عند عدم ضبط متغيرات Supabase يعمل التطبيق تلقائياً في **وضع المعاينة المحلية**.
