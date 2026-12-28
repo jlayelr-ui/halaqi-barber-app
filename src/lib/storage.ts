@@ -1,0 +1,113 @@
+import type { TicketToken } from '../types';
+
+const MY_TICKET_TOKENS_KEY = 'halaqi_my_ticket_tokens_v2';
+const LEGACY_MY_APPTS_KEY = 'halaqi_my_appointment_ids';
+const BARBER_SESSION_KEY = 'halaqi_barber_session_v2';
+const CLEARED_CUSTOMER_NOTIFS_KEY = 'halaqi_cleared_cust_notifs_v2';
+const READ_CUSTOMER_NOTIFS_KEY = 'halaqi_read_cust_notifs_v2';
+
+export interface StoredBarberSession {
+  salonId: string;
+  token: string;
+}
+
+export function loadTicketTokens(): TicketToken[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(MY_TICKET_TOKENS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is TicketToken =>
+        Boolean(item && typeof item.id === 'string' && typeof item.cancel_token === 'string')
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function saveTicketTokens(tokens: TicketToken[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    // Keep last 40 tickets so localStorage stays compact
+    window.localStorage.setItem(MY_TICKET_TOKENS_KEY, JSON.stringify(tokens.slice(-40)));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function loadLegacyMyIds(): Set<string> {
+  if (typeof window === 'undefined') return new Set();
+  try {
+    const raw = window.localStorage.getItem(LEGACY_MY_APPTS_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? new Set(parsed.map(String)) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+export function saveLegacyMyIds(ids: Set<string>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(LEGACY_MY_APPTS_KEY, JSON.stringify([...ids].slice(-60)));
+  } catch {
+    // Ignore
+  }
+}
+
+export function loadBarberSession(): StoredBarberSession | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(BARBER_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredBarberSession>;
+    if (parsed.salonId && parsed.token) {
+      return { salonId: String(parsed.salonId), token: String(parsed.token) };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveBarberSession(session: StoredBarberSession | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (!session) {
+      window.localStorage.removeItem(BARBER_SESSION_KEY);
+    } else {
+      window.localStorage.setItem(BARBER_SESSION_KEY, JSON.stringify(session));
+    }
+  } catch {
+    // Ignore
+  }
+}
+
+export function loadStringSet(key: string): Set<string> {
+  if (typeof window === 'undefined') return new Set();
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? new Set(parsed.map(String)) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+export function saveStringSet(key: string, set: Set<string>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify([...set].slice(-200)));
+  } catch {
+    // Ignore
+  }
+}
+
+export const CUSTOMER_NOTIF_KEYS = {
+  cleared: CLEARED_CUSTOMER_NOTIFS_KEY,
+  read: READ_CUSTOMER_NOTIFS_KEY,
+};

@@ -1,60 +1,91 @@
-import React from 'react';
-import { AlertCircle } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { AlertCircle, Clock, MessageCircle, Star, CheckCircle2 } from 'lucide-react';
 import type { Appointment } from '../types';
-import { kidsLabel } from '../types';
+import { APPOINTMENT_STATUS_META, kidsLabel } from '../types';
+import { buildWhatsAppUrl } from '../lib/phone';
 
 interface Props {
   appointment: Appointment;
   salonName: string;
+  salonPhone?: string;
+  graceMinutes?: number;
   aheadCount: number;
   estMinutes: number;
-  onCancel: (id: string) => void;
+  onCancel: (appointment: Appointment) => void;
+  onSubmitReview: (appointment: Appointment, rating: number, comment: string) => Promise<void>;
 }
 
-const statusMap = {
-  waiting: {
-    label: 'في الانتظار',
-    color: 'text-amber-400',
-    dot: 'bg-amber-400',
-  },
-  in_progress: {
-    label: 'جاري الآن',
-    color: 'text-sky-400',
-    dot: 'bg-sky-400',
-  },
-  done: {
-    label: 'مكتمل',
-    color: 'text-emerald-400',
-    dot: 'bg-emerald-400',
-  },
-  cancelled: {
-    label: 'ملغي',
-    color: 'text-rose-400',
-    dot: 'bg-rose-400',
-  },
-};
+function useCountdown(calledAt: string | null | undefined, graceMinutes: number, active: boolean) {
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    if (!active || !calledAt) return;
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [calledAt, active]);
+
+  if (!active || !calledAt) return null;
+  const deadline = new Date(calledAt).getTime() + graceMinutes * 60 * 1000;
+  return Math.floor((deadline - nowMs) / 1000);
+}
 
 export const TicketCard: React.FC<Props> = ({
   appointment,
   salonName,
+  salonPhone,
+  graceMinutes = 10,
   aheadCount,
   estMinutes,
   onCancel,
+  onSubmitReview,
 }) => {
-  const st = statusMap[appointment.status];
+  const st = APPOINTMENT_STATUS_META[appointment.status];
+  const effectiveGrace = appointment.grace_minutes ?? graceMinutes;
+  const remainingSec = useCountdown(
+    appointment.called_at,
+    effectiveGrace,
+    appointment.status === 'waiting'
+  );
+
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const waUrl = salonPhone
+    ? buildWhatsAppUrl(
+        salonPhone,
+        `مرحباً ${salonName}، بخصوص تذكرتي رقم #${appointment.ticket_number} (${appointment.customer_name}).`
+      )
+    : null;
+
+  const formatCountdown = (sec: number) => {
+    const abs = Math.abs(sec);
+    const m = Math.floor(abs / 60);
+    const s = abs % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
+
+  const handleReview = async () => {
+    setSubmitting(true);
+    try {
+      await onSubmitReview(appointment, rating, comment.trim());
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <div className="relative bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-xl">
       {/* Top Accent Header */}
       <div className="px-5 py-3 bg-slate-950/70 border-b border-slate-800 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <span className={`w-2 h-2 rounded-full ${st.dot} shrink-0`} />
+          <span className={`w-2 h-2 rounded-full ${st.dotClass} shrink-0`} />
           <span className="text-xs font-bold text-slate-200 truncate">
-            {salonName}
+            {appointment.salon_name || salonName}
           </span>
         </div>
         <span
-          className={`text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-900 border border-slate-700 ${st.color} shrink-0`}
+          className={`text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-900 border border-slate-700 ${st.colorClass} shrink-0`}
         >
           {st.label}
         </span>
@@ -62,7 +93,7 @@ export const TicketCard: React.FC<Props> = ({
 
       {/* Big Ticket Number */}
       <div className="px-5 pt-6 pb-4 text-center space-y-2">
-        <p className="text-xs text-slate-400 font-medium">رقم دورك في الطابور</p>
+        <p className="text-xs text-slate-400 font-medium">رقم دورك • {appointment.queue_date}</p>
         <p className="text-5xl font-black tracking-tight tabular-nums text-amber-400 leading-none">
           #{appointment.ticket_number}
         </p>
@@ -77,6 +108,31 @@ export const TicketCard: React.FC<Props> = ({
           )}
         </div>
       </div>
+
+      {/* Grace Countdown when called */}
+      {appointment.status === 'waiting' && remainingSec !== null && (
+        <div className="px-5 pb-2">
+          <div
+            className={`p-3 rounded-2xl border flex items-center justify-between gap-2 ${
+              remainingSec <= 0
+                ? 'bg-rose-500/15 border-rose-500/50 text-rose-300'
+                : 'bg-sky-500/15 border-sky-500/50 text-sky-200'
+            }`}
+          >
+            <div className="flex items-center gap-2 text-xs font-bold">
+              <Clock className="w-4 h-4 shrink-0" />
+              <span>
+                {remainingSec <= 0
+                  ? 'انتهت مهلة الحضور! تواصل مع الحلاق فوراً'
+                  : 'حان وقت التوجه للصالون — المتبقي من المهلة:'}
+              </span>
+            </div>
+            <span className="text-sm font-black tabular-nums shrink-0" dir="ltr">
+              {remainingSec <= 0 ? '00:00' : formatCountdown(remainingSec)}
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Perforated Divider */}
       <div className="relative flex items-center my-1">
@@ -103,7 +159,7 @@ export const TicketCard: React.FC<Props> = ({
           {appointment.status === 'waiting' && (
             <>
               <div className="p-2.5 rounded-2xl bg-slate-950 border border-slate-800">
-                <p className="text-xs text-slate-400">أمامك في الطابور</p>
+                <p className="text-xs text-slate-400">أمامك عند {appointment.barber_name}</p>
                 <p className="text-sm font-black text-slate-100 mt-0.5 tabular-nums">
                   {aheadCount}
                 </p>
@@ -124,17 +180,79 @@ export const TicketCard: React.FC<Props> = ({
               <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
               <span>
                 <strong className="text-amber-300">تذكير الحضور:</strong> يرجى
-                الحضور قبل <strong>10 دقائق</strong> من دورك، ومهلة التأخير{' '}
-                <strong>10 دقائق</strong> فقط.
+                الحضور قبل <strong>{effectiveGrace} دقائق</strong> من دورك، ومهلة التأخير{' '}
+                <strong>{effectiveGrace} دقائق</strong> فقط.
               </span>
             </div>
-            <button
-              onClick={() => onCancel(appointment.id)}
-              className="w-full py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-rose-400 text-xs font-bold hover:border-rose-500/40 transition-colors"
-            >
-              إلغاء الحجز
-            </button>
+            <div className="flex gap-2">
+              <button
+                onClick={() => onCancel(appointment)}
+                className="flex-1 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-rose-400 text-xs font-bold hover:border-rose-500/40 transition-colors"
+              >
+                إلغاء الحجز
+              </button>
+              {waUrl && (
+                <a
+                  href={waUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3.5 py-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center gap-1.5"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  واتساب
+                </a>
+              )}
+            </div>
           </>
+        )}
+
+        {appointment.status === 'done' && !appointment.rating_submitted && (
+          <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-2.5">
+            <p className="text-xs font-bold text-slate-200">
+              كيف كانت تجربتك مع {appointment.barber_name}؟
+            </p>
+            <div className="flex items-center justify-center gap-1.5">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                  key={star}
+                  type="button"
+                  onClick={() => setRating(star)}
+                  aria-label={`تقييم ${star} من 5`}
+                  className="p-1"
+                >
+                  <Star
+                    className={`w-6 h-6 transition-colors ${
+                      star <= rating
+                        ? 'text-amber-400 fill-amber-400'
+                        : 'text-slate-600'
+                    }`}
+                  />
+                </button>
+              ))}
+            </div>
+            <input
+              type="text"
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+              placeholder="ملاحظة اختيارية عن الخدمة..."
+              maxLength={280}
+              className="w-full px-3 py-2 rounded-xl text-xs bg-slate-900 border border-slate-800 focus:outline-none focus:border-amber-400"
+            />
+            <button
+              disabled={submitting}
+              onClick={() => void handleReview()}
+              className="w-full py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold disabled:opacity-50"
+            >
+              {submitting ? 'جاري إرسال التقييم...' : 'إرسال التقييم'}
+            </button>
+          </div>
+        )}
+
+        {appointment.status === 'done' && appointment.rating_submitted && (
+          <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-semibold flex items-center justify-center gap-1.5">
+            <CheckCircle2 className="w-4 h-4" />
+            شكراً لك! تم تسجيل تقييمك بنجاح.
+          </div>
         )}
       </div>
     </div>

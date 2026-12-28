@@ -1,32 +1,62 @@
-# React + TypeScript + Vite
+# حلاقي (Halaqi) — نظام طابور الحلاقة المباشر
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+تطبيق ويب تقدمي (PWA) باللغة العربية لإدارة طوابير صالونات الحلاقة، مبني باستخدام **React + TypeScript + Vite + Tailwind CSS + Supabase + Vercel**.
 
-Currently, two official plugins are available:
+## أبرز المزايا (الإصدار v2)
+- **أمان وصلاحيات مشددة (RLS + PIN Auth):**
+  - حماية لوحة تحكم الحلاق برمز `PIN` مشفّر (`pgcrypto` bcrypt) وجلسات `salon_sessions`.
+  - إخفاء أرقام هواتف الزبائن عن العامة عبر دوال `SECURITY DEFINER` ولقطة طابور مجهولة (`get_salon_public_snapshot`).
+  - حساب السعر والمدة والتحقق من حالة الصالون داخل قاعدة البيانات فقط (`book_appointment`).
+  - إلغاء التذكرة وتقييمها متاحان فقط لصاحبها عبر `cancel_token`.
+- **طابور يومي دقيق (بتوقيت طرابلس `Africa/Tripoli`):**
+  - تصفير تلقائي لأرقام التذاكر يومياً عبر `salon_daily_counters` مع منع التكرار.
+  - حساب عدد المنتظرين والوقت المتوقع بدقة **لكل حلاق على حدة**، وخيار **«أي حلاق متاح (الأسرع)»**.
+  - دعم **اختيار أكثر من خدمة** في حجز واحد + عدّاد الأطفال (مع قابلية تعديل سعر ومدة الأطفال).
+  - أزرار **نداء**، **تأجيل دور**، **لم يحضر (`no_show`)**، **إرجاع للانتظار**، **إعادة فتح**، و**عدّاد مهلة 10 دقائق** حي على تذكرة الزبون.
+  - استرجاع التذكرة من أي جهاز برقم الهاتف ورقم التذكرة.
+- **QR حقيقي وروابط مباشرة:**
+  - توليد رمز QR قابل للمسح يفتح رابط الصالون مباشرة (`/s/<slug>`) مع نسخ الرابط، تحميل PNG، والطباعة.
+  - ماسح QR عبر كاميرا الهاتف (`BarcodeDetector`) مع خيار إلصاق الرابط أو رقم الهاتف.
+- **إشعارات وتقارير وتقييمات:**
+  - إشعارات زبون خاصة بكل تذكرة (مسح الإشعارات محلياً لا يؤثر على باقي الزبائن).
+  - بث لحظي خالٍ من البيانات الشخصية عبر جدول `queue_events`.
+  - زر **واتساب** سريع لإشعار الزبون أو تواصل الزبون مع الصالون.
+  - إدارة الحلاقين (إضافة/تعديل/إيقاف مؤقت) وتقييم الحلاقين بعد إتمام الخدمة.
+  - تقارير يومية وحسب الحلاق مع تصدير **CSV** متوافق مع Excel العربي.
+  - دعم **Web Push** في الخلفية عبر `supabase/functions/send-push`.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+---
 
-## React Compiler
+## خطوات الترقية في Supabase (مهمة!)
+التطبيق يعمل بتوافق مع الإصدار السابق مؤقتاً حتى لا يتوقف الموقع، لكن لتفعيل الأمان الجديد والتصفير اليومي والتقارير والتقييمات:
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+1. افتح لوحة **Supabase ← SQL Editor**.
+2. انسخ محتوى الملف [`supabase/schema.sql`](./supabase/schema.sql) بالكامل واضغط **Run**.
+3. الملف **آمن لإعادة التشغيل (idempotent)** ويحافظ على بيانات الصالونات الحالية؛ وعند أول دخول لصاحب صالون قديم سيتم تعيين رمز `PIN` الخاص به مباشرة.
 
-## Expanding the Oxlint configuration
+> تم حذف الملف المكرر `schema.sql` من جذر المشروع والاكتفاء بملف [`supabase/schema.sql`](./supabase/schema.sql) كمصدر وحيد.
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+---
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+## تفعيل إشعارات Web Push في الخلفية (اختياري)
+1. ولّد مفاتيح VAPID (مثلاً عبر `npx web-push generate-vapid-keys`).
+2. أضف `VITE_VAPID_PUBLIC_KEY` في متغيرات البيئة في Vercel.
+3. انشر الدالة `supabase/functions/send-push` وأضف أسرارها (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`).
+4. أنشئ **Database Webhook** في Supabase على جدول `public.notifications` عند حدث `INSERT` يشير إلى هذه الدالة.
+
+---
+
+## قائمة تنظيف سريعة في Vercel (`schema`)
+- احذف المتغيرين المُدخلين بالخطأ في **Settings ← Environment Variables** (حيث وُضعت القيمة نفسها مكان اسم المتغير).
+- يمكنك إزالة متغيرات `NEXT_PUBLIC_SUPABASE_*` غير المستخدمة في Vite (المشروع يحتاج فقط `VITE_SUPABASE_URL` و`VITE_SUPABASE_ANON_KEY`).
+- احذف المشاريع المكررة غير المرتبطة بالدومين (`halaqi-barber-app`, `halaqi-barber-app-rmo9`, `halaqi-barber-app-y5mv`) للإبقاء على مشروع واحد واضح.
+
+---
+
+## التشغيل المحلي
+```bash
+npm install
+npm run dev
+npm run lint
+npm run build
 ```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
