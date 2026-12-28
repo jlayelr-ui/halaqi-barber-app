@@ -20,7 +20,7 @@ import type {
   Salon,
   Service,
 } from '../types';
-import { SALON_STATUS_META, formatTimeAr, kidsLabel } from '../types';
+import { SALON_STATUS_META, formatTimeAr, kidsLabel, waitingCountLabel } from '../types';
 import { normalizeLibyanPhone } from '../lib/phone';
 import { TicketCard } from './TicketCard';
 
@@ -270,7 +270,7 @@ export const CustomerView: React.FC<Props> = ({
                       {item.phone}
                     </p>
                     <p className="text-xs text-slate-400">
-                      في الانتظار الآن: {waitingCount} زبائن
+                      في الانتظار الآن: {waitingCountLabel(waitingCount)}
                     </p>
                   </div>
                   <span className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold">

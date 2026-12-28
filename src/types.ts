@@ -246,6 +246,14 @@ export function kidsLabel(n: number): string {
   return `+${n} أطفال`;
 }
 
+export function waitingCountLabel(n: number): string {
+  if (!n || n <= 0) return 'لا يوجد انتظار';
+  if (n === 1) return 'زبون واحد';
+  if (n === 2) return 'زبونان';
+  if (n >= 3 && n <= 10) return `${n} زبائن`;
+  return `${n} زبوناً`;
+}
+
 export function getTripoliToday(): string {
   try {
     return new Intl.DateTimeFormat('en-CA', {

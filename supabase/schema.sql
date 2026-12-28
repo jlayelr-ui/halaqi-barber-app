@@ -310,6 +310,9 @@ begin
 end;
 $$;
 
+-- Drop legacy non-daily unique index if present so daily ticket resets never collide
+drop index if exists public.uq_appointments_salon_ticket;
+
 create unique index if not exists idx_appointments_salon_date_ticket_unique
   on public.appointments(salon_id, queue_date, ticket_number);
 create index if not exists idx_appointments_salon_date_status
