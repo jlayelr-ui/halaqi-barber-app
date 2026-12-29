@@ -246,47 +246,48 @@ export const CustomerView: React.FC<Props> = ({
           </div>
         </div>
 
-        <div className="space-y-2.5">
-          <h3 className="text-xs font-bold text-slate-400 px-1">صالونات متاحة للبحث</h3>
-          {visibleSalons.length > 0 ? (
-            visibleSalons.map((item) => {
-              const itemMeta = SALON_STATUS_META[item.status] || SALON_STATUS_META.open;
-              const waitingCount = waitingCounts[item.id] ?? item.waiting_count ?? 0;
-              return (
-                <button
-                  key={item.id}
-                  disabled={isBusy}
-                  onClick={() => onSelectSalon(item)}
-                  className="w-full text-right bg-slate-900 border border-slate-800 hover:border-amber-400/60 rounded-2xl p-4 flex items-center justify-between gap-3 transition-colors disabled:opacity-60"
-                >
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-sm font-bold">{item.name}</span>
-                      <span className={`text-xs font-semibold ${itemMeta.colorClass}`}>
-                        • {itemMeta.badge}
-                      </span>
+        {searchQuery.trim().length > 0 && (
+          <div className="space-y-2.5">
+            {visibleSalons.length > 0 ? (
+              visibleSalons.map((item) => {
+                const itemMeta = SALON_STATUS_META[item.status] || SALON_STATUS_META.open;
+                const waitingCount = waitingCounts[item.id] ?? item.waiting_count ?? 0;
+                return (
+                  <button
+                    key={item.id}
+                    disabled={isBusy}
+                    onClick={() => onSelectSalon(item)}
+                    className="w-full text-right bg-slate-900 border border-slate-800 hover:border-amber-400/60 rounded-2xl p-4 flex items-center justify-between gap-3 transition-colors disabled:opacity-60"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm font-bold">{item.name}</span>
+                        <span className={`text-xs font-semibold ${itemMeta.colorClass}`}>
+                          • {itemMeta.badge}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-400 font-mono" dir="ltr">
+                        {item.phone}
+                      </p>
+                      <p className="text-xs text-slate-400">
+                        في الانتظار الآن: {waitingCountLabel(waitingCount)}
+                      </p>
                     </div>
-                    <p className="text-xs text-slate-400 font-mono" dir="ltr">
-                      {item.phone}
-                    </p>
-                    <p className="text-xs text-slate-400">
-                      في الانتظار الآن: {waitingCountLabel(waitingCount)}
-                    </p>
-                  </div>
-                  <span className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold">
-                    دخول
-                  </span>
-                </button>
-              );
-            })
-          ) : (
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 text-center text-xs text-slate-400">
-              {isConnecting
-                ? 'جاري تحميل الصالونات من قاعدة البيانات...'
-                : 'لم يتم العثور على صالون مطابق.'}
-            </div>
-          )}
-        </div>
+                    <span className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold">
+                      دخول
+                    </span>
+                  </button>
+                );
+              })
+            ) : (
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 text-center text-xs text-slate-400">
+                {isConnecting
+                  ? 'جاري البحث في قاعدة البيانات...'
+                  : 'لم يتم العثور على صالون مطابق لبحثك.'}
+              </div>
+            )}
+          </div>
+        )}
       </section>
     );
   }

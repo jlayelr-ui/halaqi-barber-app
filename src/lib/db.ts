@@ -568,14 +568,9 @@ export async function barberLoginOrRegister(params: {
 
   let salon: Salon;
   if (existing) {
-    const { data: updated, error: updateError } = await client
-      .from('salons')
-      .update({ name: params.salonName.trim() || existing.name, mode: params.mode })
-      .eq('id', existing.id)
-      .select('*')
-      .single();
-    if (updateError) throw updateError;
-    salon = normalizeSalon(updated as Record<string, unknown>);
+    throw new Error(
+      'تم تعطيل الدخول بدون رمز PIN لحماية خصوصية الحلاقين. يرجى تحديث قاعدة البيانات بتشغيل ملف supabase/schema.sql (v2).'
+    );
   } else {
     const { data: created, error: createError } = await client
       .from('salons')

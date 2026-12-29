@@ -115,6 +115,7 @@ export const BarberDashboard: React.FC<Props> = ({
   const [tab, setTab] = useState<BarberTab>('queue');
 
   // Login state
+  const [authTab, setAuthTab] = useState<'login' | 'register'>('login');
   const [loginMode, setLoginMode] = useState<SalonMode>('solo');
   const [loginSalonName, setLoginSalonName] = useState('');
   const [loginSalonPhone, setLoginSalonPhone] = useState('');
@@ -220,48 +221,83 @@ export const BarberDashboard: React.FC<Props> = ({
   const shareUrl = buildSalonShareUrl(salon.slug || salon.phone);
 
   if (!isLoggedIn) {
+    const canSubmitLogin = loginSalonPhone.trim().length > 0 && loginPin.trim().length >= 4;
+    const canSubmitRegister =
+      loginSalonName.trim().length > 0 &&
+      loginSalonPhone.trim().length > 0 &&
+      loginPin.trim().length >= 4;
+
     return (
       <main className="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-4">
         <div>
-          <h2 className="text-lg font-bold">تسجيل دخول الحلاق</h2>
+          <h2 className="text-lg font-bold">
+            {authTab === 'login' ? 'تسجيل دخول الحلاق' : 'تسجيل صالون جديد'}
+          </h2>
           <p className="text-xs text-slate-400 mt-1">
-            أدخل رقم هاتف صالونك ورمز PIN لحماية لوحة التحكم، أو أنشئ صالوناً جديداً.
+            {authTab === 'login'
+              ? 'أدخل رقم هاتف صالونك ورمز PIN السري للوصول الآمن إلى لوحة التحكم الخاصة بك.'
+              : 'أنشئ حساباً جديداً لصالونك محمياً برمز PIN سري لا يمكن لأحد غيرك الدخول إليه.'}
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-2xl border border-slate-800">
           <button
             type="button"
-            onClick={() => setLoginMode('solo')}
-            className={`py-2.5 rounded-xl text-xs font-bold border ${
-              loginMode === 'solo'
-                ? 'bg-amber-400 text-slate-950 border-amber-400'
-                : 'bg-slate-950 border-slate-800'
+            onClick={() => setAuthTab('login')}
+            className={`py-2 rounded-xl text-xs font-bold transition-colors ${
+              authTab === 'login' ? 'bg-amber-400 text-slate-950' : 'text-slate-400'
             }`}
           >
-            حلاق واحد
+            تسجيل الدخول
           </button>
           <button
             type="button"
-            onClick={() => setLoginMode('salon')}
-            className={`py-2.5 rounded-xl text-xs font-bold border ${
-              loginMode === 'salon'
-                ? 'bg-amber-400 text-slate-950 border-amber-400'
-                : 'bg-slate-950 border-slate-800'
+            onClick={() => setAuthTab('register')}
+            className={`py-2 rounded-xl text-xs font-bold transition-colors ${
+              authTab === 'register' ? 'bg-amber-400 text-slate-950' : 'text-slate-400'
             }`}
           >
-            صالون (عدة حلاقين)
+            إنشاء صالون
           </button>
         </div>
 
         <div className="space-y-2.5">
-          <input
-            type="text"
-            value={loginSalonName}
-            onChange={(e) => setLoginSalonName(e.target.value)}
-            placeholder="اسم الصالون (مطلوب عند إنشاء حساب جديد)"
-            className="w-full px-3 py-2.5 rounded-xl text-sm bg-slate-950 border border-slate-800 focus:outline-none focus:border-amber-400"
-          />
+          {authTab === 'register' && (
+            <>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setLoginMode('solo')}
+                  className={`py-2.5 rounded-xl text-xs font-bold border ${
+                    loginMode === 'solo'
+                      ? 'bg-amber-400/15 text-amber-300 border-amber-400/60'
+                      : 'bg-slate-950 border-slate-800 text-slate-300'
+                  }`}
+                >
+                  حلاق واحد
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLoginMode('salon')}
+                  className={`py-2.5 rounded-xl text-xs font-bold border ${
+                    loginMode === 'salon'
+                      ? 'bg-amber-400/15 text-amber-300 border-amber-400/60'
+                      : 'bg-slate-950 border-slate-800 text-slate-300'
+                  }`}
+                >
+                  صالون (عدة حلاقين)
+                </button>
+              </div>
+              <input
+                type="text"
+                value={loginSalonName}
+                onChange={(e) => setLoginSalonName(e.target.value)}
+                placeholder="اسم الصالون"
+                className="w-full px-3 py-2.5 rounded-xl text-sm bg-slate-950 border border-slate-800 focus:outline-none focus:border-amber-400"
+              />
+            </>
+          )}
+
           <input
             type="tel"
             value={loginSalonPhone}
@@ -276,69 +312,71 @@ export const BarberDashboard: React.FC<Props> = ({
               value={loginPin}
               onChange={(e) => setLoginPin(e.target.value)}
               placeholder="رمز PIN السري (4 أرقام أو أكثر)"
-              autoComplete="current-password"
+              autoComplete={authTab === 'login' ? 'current-password' : 'new-password'}
               className="w-full pr-9 pl-3 py-2.5 rounded-xl text-sm bg-slate-950 border border-slate-800 focus:outline-none focus:border-amber-400"
             />
           </div>
 
-          {loginMode === 'solo' ? (
-            <input
-              type="text"
-              value={loginBarberName}
-              onChange={(e) => setLoginBarberName(e.target.value)}
-              placeholder="اسم الحلاق (للصالون الجديد)"
-              className="w-full px-3 py-2.5 rounded-xl text-sm bg-slate-950 border border-slate-800 focus:outline-none focus:border-amber-400"
-            />
-          ) : (
-            <div className="space-y-2">
-              <p className="text-[11px] text-slate-400">أسماء الحلاقين (للصالون الجديد):</p>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={newBarberDraft}
-                  onChange={(e) => setNewBarberDraft(e.target.value)}
-                  placeholder="اسم الحلاق"
-                  className="flex-1 px-3 py-2 rounded-xl text-sm bg-slate-950 border border-slate-800"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!newBarberDraft.trim()) return;
-                    setLoginBarbersDraft((p) => [...p, newBarberDraft.trim()]);
-                    setNewBarberDraft('');
-                  }}
-                  className="px-3.5 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold"
-                >
-                  + إضافة
-                </button>
-              </div>
-              <div className="space-y-1.5">
-                {loginBarbersDraft.map((name, i) => (
-                  <div
-                    key={`${name}-${i}`}
-                    className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+          {authTab === 'register' && (
+            loginMode === 'solo' ? (
+              <input
+                type="text"
+                value={loginBarberName}
+                onChange={(e) => setLoginBarberName(e.target.value)}
+                placeholder="اسم الحلاق"
+                className="w-full px-3 py-2.5 rounded-xl text-sm bg-slate-950 border border-slate-800 focus:outline-none focus:border-amber-400"
+              />
+            ) : (
+              <div className="space-y-2">
+                <p className="text-[11px] text-slate-400">أسماء الحلاقين في الصالون:</p>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newBarberDraft}
+                    onChange={(e) => setNewBarberDraft(e.target.value)}
+                    placeholder="اسم الحلاق"
+                    className="flex-1 px-3 py-2 rounded-xl text-sm bg-slate-950 border border-slate-800"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!newBarberDraft.trim()) return;
+                      setLoginBarbersDraft((p) => [...p, newBarberDraft.trim()]);
+                      setNewBarberDraft('');
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold"
                   >
-                    <span className="font-semibold">{name}</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setLoginBarbersDraft((p) => p.filter((_, idx) => idx !== i))
-                      }
-                      className="text-rose-400 font-bold"
+                    + إضافة
+                  </button>
+                </div>
+                <div className="space-y-1.5">
+                  {loginBarbersDraft.map((name, i) => (
+                    <div
+                      key={`${name}-${i}`}
+                      className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs"
                     >
-                      حذف
-                    </button>
-                  </div>
-                ))}
+                      <span className="font-semibold">{name}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLoginBarbersDraft((p) => p.filter((_, idx) => idx !== i))
+                        }
+                        className="text-rose-400 font-bold"
+                      >
+                        حذف
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
+            )
           )}
 
           <button
-            disabled={isBusy}
+            disabled={isBusy || (authTab === 'login' ? !canSubmitLogin : !canSubmitRegister)}
             onClick={() =>
               void onLogin({
-                salonName: loginSalonName,
+                salonName: authTab === 'register' ? loginSalonName : '',
                 phone: loginSalonPhone,
                 pin: loginPin,
                 mode: loginMode,
@@ -350,12 +388,21 @@ export const BarberDashboard: React.FC<Props> = ({
             }
             className="w-full py-3 rounded-2xl bg-amber-400 text-slate-950 text-sm font-bold disabled:opacity-50"
           >
-            {isBusy ? 'جاري الدخول...' : 'دخول وفتح لوحة التحكم'}
+            {isBusy
+              ? 'جاري المعالجة...'
+              : authTab === 'login'
+              ? 'دخول آمن إلى لوحة التحكم'
+              : 'إنشاء الصالون والدخول'}
           </button>
+
+          <p className="text-[11px] text-slate-400 text-center leading-relaxed flex items-center justify-center gap-1.5">
+            <Lock className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <span>لوحة التحكم خاصة بك ومحمية برمز PIN ولا تظهر لأي مستخدم آخر.</span>
+          </p>
 
           {!isV2 && (
             <p className="text-[11px] text-amber-300/90 text-center leading-relaxed">
-              ملاحظة: لحماية رمز PIN بالكامل، تأكد من تشغيل ملف supabase/schema.sql المحدّث في Supabase.
+              تنبيه أمني: لتفعيل الحماية الكاملة برمز PIN، تأكد من تشغيل ملف supabase/schema.sql المحدّث في Supabase SQL Editor.
             </p>
           )}
         </div>
