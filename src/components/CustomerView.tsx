@@ -22,7 +22,6 @@ import type {
 } from '../types';
 import { SALON_STATUS_META, formatTimeAr, kidsLabel, waitingCountLabel } from '../types';
 import { normalizeLibyanPhone } from '../lib/phone';
-import { loadCustomerProfile, saveCustomerProfile } from '../lib/storage';
 import { TicketCard } from './TicketCard';
 
 interface Props {
@@ -80,8 +79,8 @@ export const CustomerView: React.FC<Props> = ({
   const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>([]);
   const [selectedBarberId, setSelectedBarberId] = useState<string>('any');
   const [kidsCount, setKidsCount] = useState(0);
-  const [custName, setCustName] = useState(() => loadCustomerProfile().name);
-  const [custPhone, setCustPhone] = useState(() => loadCustomerProfile().phone);
+  const [custName, setCustName] = useState('');
+  const [custPhone, setCustPhone] = useState('');
 
   const [recoverOpen, setRecoverOpen] = useState(false);
   const [recoverPhone, setRecoverPhone] = useState('');
@@ -144,19 +143,18 @@ export const CustomerView: React.FC<Props> = ({
     return Math.min(...activeBarbers.map((b) => perBarberStats[b.id]?.waitMinutes ?? 0));
   }, [activeBarbers, perBarberStats, publicQueue, totalWaiting]);
 
+  const normSearchPhone = useMemo(() => normalizeLibyanPhone(searchQuery), [searchQuery]);
+  const isFullPhoneEntered = normSearchPhone.length >= 9;
+
   const visibleSalons = useMemo(() => {
-    const query = searchQuery.trim();
-    if (!query) return salons;
-    const normQuery = normalizeLibyanPhone(query);
-    return salons.filter((s) => {
-      const normPhone = normalizeLibyanPhone(s.phone);
-      return (
-        (normQuery && normPhone.includes(normQuery)) ||
-        s.name.toLowerCase().includes(query.toLowerCase()) ||
-        s.slug.toLowerCase().includes(query.toLowerCase())
-      );
-    });
-  }, [salons, searchQuery]);
+    if (!isFullPhoneEntered) return [];
+    return salons.filter((s) => normalizeLibyanPhone(s.phone) === normSearchPhone);
+  }, [salons, isFullPhoneEntered, normSearchPhone]);
+
+  const activeMyTickets = useMemo(
+    () => myAppointments.filter((a) => a.status === 'waiting' || a.status === 'in_progress'),
+    [myAppointments]
+  );
 
   const statusMeta = SALON_STATUS_META[salon.status] || SALON_STATUS_META.open;
   const isBookingOpen = salon.status === 'open';
@@ -179,7 +177,8 @@ export const CustomerView: React.FC<Props> = ({
       customerPhone: custPhone,
     });
     if (ok) {
-      saveCustomerProfile({ name: custName, phone: custPhone });
+      setCustName('');
+      setCustPhone('');
       setKidsCount(0);
       setSelectedServiceIds([]);
     }
@@ -222,17 +221,17 @@ export const CustomerView: React.FC<Props> = ({
           <div>
             <h2 className="text-base font-bold">اعثر على حلاقك المفضل</h2>
             <p className="text-xs text-slate-400 mt-1">
-              أدخل رقم هاتف الصالون أو اسمه أو امسح رمز QR للدخول مباشرة إلى طابوره.
+              أدخل رقم هاتف الحلاق بالكامل أو امسح رمز QR للدخول مباشرة إلى طابوره.
             </p>
           </div>
           <div className="flex gap-2">
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
               <input
-                type="text"
+                type="tel"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="رقم الهاتف (09X) أو اسم الصالون"
+                placeholder="أدخل رقم الهاتف بالكامل (09XXXXXXXX)"
                 className="w-full pr-9 pl-3 py-2.5 rounded-xl text-sm bg-slate-950 border border-slate-800 focus:outline-none focus:border-amber-400"
               />
             </div>
@@ -246,16 +245,7 @@ export const CustomerView: React.FC<Props> = ({
           </div>
         </div>
 
-        {searchQuery.trim().length === 0 ? (
-          <div className="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-4 text-center space-y-1.5">
-            <p className="text-xs font-semibold text-slate-200">
-              ابحث برقم هاتف الصالون أو امسح رمز QR
-            </p>
-            <p className="text-[11px] text-slate-400">
-              ستظهر لك نتيجة الصالون المطابق مباشرة عند الكتابة.
-            </p>
-          </div>
-        ) : (
+        {isFullPhoneEntered && (
           <div className="space-y-2.5">
             {visibleSalons.length > 0 ? (
               visibleSalons.map((item) => {
@@ -292,7 +282,7 @@ export const CustomerView: React.FC<Props> = ({
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 text-center text-xs text-slate-400">
                 {isConnecting
                   ? 'جاري البحث في قاعدة البيانات...'
-                  : 'لم يتم العثور على صالون مطابق لبحثك.'}
+                  : 'لم يتم العثور على حلاق بهذا الرقم.'}
               </div>
             )}
           </div>
@@ -330,10 +320,12 @@ export const CustomerView: React.FC<Props> = ({
                 : 'text-slate-400'
             }`}
           >
-            حجوزاتي
-            <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-950 border border-slate-800">
-              {myAppointments.filter((a) => a.status !== 'cancelled' && a.status !== 'no_show').length}
-            </span>
+            تذكرتي
+            {activeMyTickets.length > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-amber-400 text-slate-950 font-bold">
+                {activeMyTickets.length}
+              </span>
+            )}
           </button>
         </div>
       </div>
@@ -634,15 +626,15 @@ export const CustomerView: React.FC<Props> = ({
             </form>
           )}
 
-          {myAppointments.length === 0 ? (
+          {activeMyTickets.length === 0 ? (
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center space-y-1">
-              <p className="text-sm font-bold">لا توجد حجوزات بعد</p>
+              <p className="text-sm font-bold">لا توجد تذكرة حجز نشطة حالياً</p>
               <p className="text-xs text-slate-400">
-                اختر خدمة وانضم إلى الطابور المباشر، أو استرجع تذكرتك برقم الهاتف.
+                اختر خدمة وانضم إلى الطابور المباشر للحصول على تذكرتك.
               </p>
             </div>
           ) : (
-            myAppointments.map((a) => {
+            activeMyTickets.map((a) => {
               const { aheadCount, estMinutes } = computeTicketWait(a);
               return (
                 <TicketCard

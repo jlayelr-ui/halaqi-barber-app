@@ -950,16 +950,6 @@ export const BarberDashboard: React.FC<Props> = ({
                           </button>
                         </>
                       )}
-
-                      {(a.status === 'done' || a.status === 'cancelled' || a.status === 'no_show') && (
-                        <button
-                          onClick={() => void onUpdateStatus(a.id, 'waiting')}
-                          className="px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-300 text-xs font-semibold flex items-center gap-1"
-                        >
-                          <RotateCcw className="w-3 h-3" />
-                          إعادة فتح
-                        </button>
-                      )}
                     </div>
                   </div>
                 );
