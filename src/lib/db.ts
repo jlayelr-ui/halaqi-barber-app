@@ -63,8 +63,15 @@ export function formatDbErrorHint(err: unknown): string {
   if (upper.includes('UNAUTHORIZED')) return 'انتهت جلسة الحلاق، يرجى تسجيل الدخول مجدداً.';
   if (upper.includes('ALREADY_REVIEWED')) return 'تم إرسال تقييمك لهذا الموعد مسبقاً.';
   if (upper.includes('NOT_COMPLETED')) return 'يمكن التقييم بعد إتمام الخدمة فقط.';
-  if (lower.includes('duplicate key') || lower.includes('23505'))
-    return 'رقم الهاتف مسجّل لصالون آخر بالفعل.';
+  if (lower.includes('duplicate key') || lower.includes('23505')) {
+    if (lower.includes('ticket') || lower.includes('appointments')) {
+      return 'رقم التذكرة مستخدم اليوم بالفعل. يرجى المحاولة مرة أخرى أو تصفير العداد من لوحة الحلاق.';
+    }
+    if (lower.includes('phone') || lower.includes('salons') || lower.includes('slug')) {
+      return 'رقم الهاتف مسجّل لصالون آخر بالفعل.';
+    }
+    return 'يوجد تكرار في البيانات. يرجى المحاولة مرة أخرى.';
+  }
   if (lower.includes('permission denied') || lower.includes('42501'))
     return 'لا توجد صلاحية وصول (42501). يرجى تشغيل ملف supabase/schema.sql المحدّث في Supabase SQL Editor.';
   if (lower.includes('relation') || lower.includes('does not exist'))
