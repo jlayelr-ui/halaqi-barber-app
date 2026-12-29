@@ -70,7 +70,7 @@ create table if not exists public.salons (
   status text not null default 'open' check (status in ('open', 'paused', 'prayer', 'meal', 'left', 'off_today')),
   kids_price numeric(10, 2) not null default 15,
   kids_duration integer not null default 15,
-  next_ticket integer not null default 101,
+  next_ticket integer not null default 1,
   created_at timestamptz not null default now()
 );
 
@@ -1273,7 +1273,7 @@ begin
       'open',
       15,
       15,
-      101,
+      1,
       crypt(v_pin, gen_salt('bf'))
     )
     returning * into v_salon;
@@ -2073,7 +2073,7 @@ begin
 
   if v_salon_id is null then
     insert into public.salons (name, phone, slug, mode, status, kids_price, kids_duration, next_ticket)
-    values ('صالون الأناقة', '0912345678', '0912345678', 'salon', 'open', 15, 15, 101)
+    values ('صالون الأناقة', '0912345678', '0912345678', 'salon', 'open', 15, 15, 1)
     returning id into v_salon_id;
 
     insert into public.barbers (salon_id, name, role, rating)
@@ -2090,3 +2090,46 @@ begin
   end if;
 end;
 $$;
+
+-- ------------------------------------------------------------
+-- Reset Today's Queue Ticket Counter to 1 (Authenticated Barber)
+-- ------------------------------------------------------------
+create or replace function public.barber_reset_counter(
+  p_salon_id uuid,
+  p_session_token text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_today date := public.tripoli_today();
+  v_valid boolean;
+begin
+  select exists (
+    select 1 from public.salon_sessions
+     where salon_id = p_salon_id
+       and token = p_session_token
+       and expires_at > now()
+  ) into v_valid;
+
+  if not v_valid then
+    raise exception 'UNAUTHORIZED';
+  end if;
+
+  insert into public.salon_daily_counters (salon_id, queue_date, next_ticket)
+  values (p_salon_id, v_today, 1)
+  on conflict (salon_id, queue_date)
+  do update set next_ticket = 1;
+
+  update public.salons
+     set next_ticket = 1,
+         updated_at = now()
+   where id = p_salon_id;
+
+  return jsonb_build_object('next_ticket', 1, 'queue_date', v_today);
+end;
+$$;
+
+grant execute on function public.barber_reset_counter(uuid, text) to anon, authenticated;

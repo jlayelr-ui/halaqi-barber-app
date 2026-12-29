@@ -89,7 +89,7 @@ export function normalizeSalon(row: Record<string, unknown>): Salon {
     grace_minutes: Number(row.grace_minutes ?? 10),
     working_hours: wh && wh.open && wh.close ? wh : { open: '09:00', close: '23:00' },
     has_pin: row.has_pin === undefined ? undefined : Boolean(row.has_pin),
-    next_ticket: Number(row.next_ticket ?? 101),
+    next_ticket: Number(row.next_ticket ?? 1),
     waiting_count: row.waiting_count !== undefined ? Number(row.waiting_count) : undefined,
     active_barbers_count:
       row.active_barbers_count !== undefined ? Number(row.active_barbers_count) : undefined,
@@ -581,7 +581,7 @@ export async function barberLoginOrRegister(params: {
         status: 'open',
         kids_price: 15,
         kids_duration: 15,
-        next_ticket: 101,
+        next_ticket: 1,
       })
       .select('*')
       .single();
@@ -1015,4 +1015,25 @@ export async function barberGetReports(
       };
     }),
   };
+}
+
+export async function barberResetCounter(
+  schemaVersion: SchemaVersion,
+  salonId: string,
+  sessionToken: string
+): Promise<void> {
+  const client = requireClient();
+  if (schemaVersion === 'v2') {
+    const { error } = await client.rpc('barber_reset_counter', {
+      p_salon_id: salonId,
+      p_session_token: sessionToken,
+    });
+    if (error) throw error;
+    return;
+  }
+  const { error } = await client
+    .from('salons')
+    .update({ next_ticket: 1 })
+    .eq('id', salonId);
+  if (error) throw error;
 }

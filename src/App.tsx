@@ -30,6 +30,7 @@ import {
   barberLogout,
   barberMarkNotifsRead,
   barberPostponeAppointment,
+  barberResetCounter,
   barberToggleBarber,
   barberUpdateSalon,
   barberUpdateStatus,
@@ -1533,6 +1534,23 @@ export default function App() {
               onToggleBarber={handleToggleBarber}
               onSaveSettings={handleSaveSettings}
               onLoadReports={handleLoadReports}
+              onResetCounter={async () => {
+                if (isLive && barberSession) {
+                  setIsBusy(true);
+                  try {
+                    await barberResetCounter(schemaVersion, barberSession.salonId, barberSession.token);
+                    setSalon((prev) => ({ ...prev, next_ticket: 1 }));
+                    showToast('تم تصفير عداد التذاكر — الحجز القادم سيبدأ من #1');
+                  } catch (err) {
+                    showToast(formatDbErrorHint(err));
+                  } finally {
+                    setIsBusy(false);
+                  }
+                  return;
+                }
+                setSalon((prev) => ({ ...prev, next_ticket: 1 }));
+                showToast('تم تصفير عداد التذاكر — الحجز القادم سيبدأ من #1');
+              }}
               onToast={showToast}
             />
           </Suspense>

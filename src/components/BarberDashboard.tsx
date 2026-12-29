@@ -81,6 +81,7 @@ interface Props {
     new_pin?: string;
   }) => Promise<void>;
   onLoadReports: (days: number) => Promise<void>;
+  onResetCounter: () => Promise<void>;
   onToast: (msg: string) => void;
 }
 
@@ -110,6 +111,7 @@ export const BarberDashboard: React.FC<Props> = ({
   onToggleBarber,
   onSaveSettings,
   onLoadReports,
+  onResetCounter,
   onToast,
 }) => {
   const [tab, setTab] = useState<BarberTab>('queue');
@@ -709,13 +711,29 @@ export const BarberDashboard: React.FC<Props> = ({
                 </button>
               ))}
             </div>
-            <button
-              onClick={() => setWalkinOpen((o) => !o)}
-              className="px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold flex items-center gap-1"
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              زبون حضوري
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => {
+                  if (window.confirm('هل تريد تصفير عداد التذاكر ليبدأ من الرقم 1؟')) {
+                    void onResetCounter();
+                  }
+                }}
+                className="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 hover:border-amber-400/60 text-slate-200 text-xs font-semibold flex items-center gap-1 disabled:opacity-50"
+                title="تصفير عداد التذاكر ليبدأ من 1"
+              >
+                <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
+                تصفير العداد
+              </button>
+              <button
+                onClick={() => setWalkinOpen((o) => !o)}
+                className="px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold flex items-center gap-1"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                زبون حضوري
+              </button>
+            </div>
           </div>
 
           {/* Walk-in panel */}

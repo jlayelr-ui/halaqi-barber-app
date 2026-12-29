@@ -611,7 +611,7 @@ export const CustomerView: React.FC<Props> = ({
                   type="number"
                   value={recoverTicket}
                   onChange={(e) => setRecoverTicket(e.target.value)}
-                  placeholder="#101"
+                  placeholder="#1"
                   className="px-3 py-2 rounded-xl text-xs bg-slate-950 border border-slate-800"
                 />
               </div>
