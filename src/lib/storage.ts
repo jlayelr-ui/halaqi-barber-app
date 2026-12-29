@@ -111,3 +111,37 @@ export const CUSTOMER_NOTIF_KEYS = {
   cleared: CLEARED_CUSTOMER_NOTIFS_KEY,
   read: READ_CUSTOMER_NOTIFS_KEY,
 };
+
+const CUSTOMER_PROFILE_KEY = 'halaqi_customer_profile_v1';
+
+export interface StoredCustomerProfile {
+  name: string;
+  phone: string;
+}
+
+export function loadCustomerProfile(): StoredCustomerProfile {
+  if (typeof window === 'undefined') return { name: '', phone: '' };
+  try {
+    const raw = window.localStorage.getItem(CUSTOMER_PROFILE_KEY);
+    if (!raw) return { name: '', phone: '' };
+    const parsed = JSON.parse(raw) as Partial<StoredCustomerProfile>;
+    return {
+      name: typeof parsed.name === 'string' ? parsed.name : '',
+      phone: typeof parsed.phone === 'string' ? parsed.phone : '',
+    };
+  } catch {
+    return { name: '', phone: '' };
+  }
+}
+
+export function saveCustomerProfile(profile: StoredCustomerProfile): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      CUSTOMER_PROFILE_KEY,
+      JSON.stringify({ name: profile.name.trim(), phone: profile.phone.trim() })
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}

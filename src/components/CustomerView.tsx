@@ -22,6 +22,7 @@ import type {
 } from '../types';
 import { SALON_STATUS_META, formatTimeAr, kidsLabel, waitingCountLabel } from '../types';
 import { normalizeLibyanPhone } from '../lib/phone';
+import { loadCustomerProfile, saveCustomerProfile } from '../lib/storage';
 import { TicketCard } from './TicketCard';
 
 interface Props {
@@ -79,8 +80,8 @@ export const CustomerView: React.FC<Props> = ({
   const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>([]);
   const [selectedBarberId, setSelectedBarberId] = useState<string>('any');
   const [kidsCount, setKidsCount] = useState(0);
-  const [custName, setCustName] = useState('');
-  const [custPhone, setCustPhone] = useState('');
+  const [custName, setCustName] = useState(() => loadCustomerProfile().name);
+  const [custPhone, setCustPhone] = useState(() => loadCustomerProfile().phone);
 
   const [recoverOpen, setRecoverOpen] = useState(false);
   const [recoverPhone, setRecoverPhone] = useState('');
@@ -178,8 +179,7 @@ export const CustomerView: React.FC<Props> = ({
       customerPhone: custPhone,
     });
     if (ok) {
-      setCustName('');
-      setCustPhone('');
+      saveCustomerProfile({ name: custName, phone: custPhone });
       setKidsCount(0);
       setSelectedServiceIds([]);
     }
@@ -246,7 +246,16 @@ export const CustomerView: React.FC<Props> = ({
           </div>
         </div>
 
-        {searchQuery.trim().length > 0 && (
+        {searchQuery.trim().length === 0 ? (
+          <div className="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-4 text-center space-y-1.5">
+            <p className="text-xs font-semibold text-slate-200">
+              ابحث برقم هاتف الصالون أو امسح رمز QR
+            </p>
+            <p className="text-[11px] text-slate-400">
+              ستظهر لك نتيجة الصالون المطابق مباشرة عند الكتابة.
+            </p>
+          </div>
+        ) : (
           <div className="space-y-2.5">
             {visibleSalons.length > 0 ? (
               visibleSalons.map((item) => {
