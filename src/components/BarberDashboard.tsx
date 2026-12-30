@@ -620,6 +620,24 @@ export const BarberDashboard: React.FC<Props> = ({
                   {s.label}
                 </button>
               ))}
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={async () => {
+                  const ok = window.confirm(
+                    `هل تريد إنهاء اليوم وإغلاق الصالون؟\n\nملخص اليوم:\n• مكتمل: ${doneAppointments.length} زبائن\n• إجمالي الدخل: ${totalRevenue} د.ل\n\nسيتم تغيير الحالة إلى "غادر حتى الغد" وتصفير العداد ليبدأ غداً من #1.`
+                  );
+                  if (!ok) return;
+                  await onSetStatus('left', null);
+                  await onResetCounter();
+                  onToast(
+                    `تم إنهاء اليوم (${doneAppointments.length} مكتمل • ${totalRevenue} د.ل) وتصفير العداد لـ #1`
+                  );
+                }}
+                className="px-2.5 py-1.5 rounded-xl text-xs font-bold border border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 transition-all disabled:opacity-50"
+              >
+                إنهاء اليوم
+              </button>
             </div>
             <div className="flex items-center gap-2 pt-1 text-[11px] text-slate-400">
               <Clock className="w-3.5 h-3.5 shrink-0" />

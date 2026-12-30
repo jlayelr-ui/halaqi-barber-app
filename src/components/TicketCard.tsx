@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertCircle, Clock, MessageCircle, Star, CheckCircle2 } from 'lucide-react';
+import { AlertCircle, Bell, Clock, MessageCircle, Star, CheckCircle2 } from 'lucide-react';
 import type { Appointment } from '../types';
 import { APPOINTMENT_STATUS_META, kidsLabel } from '../types';
 import { buildWhatsAppUrl } from '../lib/phone';
+import { requestNotificationPermission, triggerDeviceNotification } from '../lib/notifications';
 
 function playAlertChime() {
   try {
@@ -73,17 +74,33 @@ export const TicketCard: React.FC<Props> = ({
 
   const alertedCalledRef = useRef(false);
   const alertedNextRef = useRef(false);
+  const [notifPerm, setNotifPerm] = useState<string>(() =>
+    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
+  );
 
   useEffect(() => {
     if (appointment.status !== 'waiting') return;
     if (appointment.called_at && !alertedCalledRef.current) {
       alertedCalledRef.current = true;
       playAlertChime();
+      triggerDeviceNotification(
+        'حان دورك الآن! ✂️',
+        `تذكرتك #${appointment.ticket_number} في ${appointment.salon_name || salonName} — تفضل بالحضور.`
+      );
     } else if (!appointment.called_at && aheadCount === 1 && !alertedNextRef.current) {
       alertedNextRef.current = true;
       playAlertChime();
+      triggerDeviceNotification(
+        'دورك اقترب!',
+        `بقي شخص واحد قبلك لتذكرتك #${appointment.ticket_number} في ${appointment.salon_name || salonName}.`
+      );
     }
-  }, [appointment.status, appointment.called_at, aheadCount]);
+  }, [appointment.status, appointment.called_at, appointment.ticket_number, appointment.salon_name, salonName, aheadCount]);
+
+  const handleEnableNotifications = async () => {
+    const granted = await requestNotificationPermission();
+    setNotifPerm(granted ? 'granted' : 'denied');
+  };
 
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
@@ -145,6 +162,18 @@ export const TicketCard: React.FC<Props> = ({
             </span>
           )}
         </div>
+        {appointment.status === 'waiting' && notifPerm === 'default' && (
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={() => void handleEnableNotifications()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-400/10 border border-amber-400/40 text-amber-300 text-[11px] font-bold hover:bg-amber-400/20 transition-colors"
+            >
+              <Bell className="w-3.5 h-3.5" />
+              تفعيل إشعارات المتصفح ليصلك تنبيه دورك
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Grace Countdown when called */}
