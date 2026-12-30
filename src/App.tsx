@@ -203,12 +203,12 @@ export default function App() {
   );
 
   const syncMyTickets = useCallback(
-    async (ver: SchemaVersion) => {
-      if (!isSupabaseConfigured || !supabase || ver !== 'v2') return;
+    async (ver: SchemaVersion): Promise<Appointment[]> => {
+      if (!isSupabaseConfigured || !supabase || ver !== 'v2') return [];
       const tokens = ticketTokensRef.current;
       if (tokens.length === 0) {
         setMyTickets([]);
-        return;
+        return [];
       }
       const res = await fetchMyTickets(tokens);
       setMyTickets(res.appointments);
@@ -228,6 +228,7 @@ export default function App() {
           b.created_at.localeCompare(a.created_at)
         );
       });
+      return res.appointments;
     },
     [applyCustomerNotifFilters]
   );
@@ -326,7 +327,16 @@ export default function App() {
       await syncPublicSnapshot(dir.salons[0].id, ver);
     }
 
-    await syncMyTickets(ver);
+    const fetchedTickets = await syncMyTickets(ver);
+    const activeTicket = fetchedTickets.find(
+      (a) => a.status === 'waiting' || a.status === 'in_progress'
+    );
+    if (!requestedSlug && !storedSession && activeTicket) {
+      await syncPublicSnapshot(activeTicket.salon_id, ver);
+      setRole('customer');
+      setCustScreen('salon');
+      setCustTab('my');
+    }
   }, [refreshDirectory, showToast, syncBarberDashboard, syncMyTickets, syncPublicSnapshot]);
 
   const bootstrap = useCallback(async () => {
