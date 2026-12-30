@@ -592,7 +592,10 @@ export const BarberDashboard: React.FC<Props> = ({
               <p className="text-xs font-bold">حالة الصالون للزبائن</p>
               <span className={`text-xs font-semibold ${statusMeta.colorClass}`}>
                 {statusMeta.badge}
-                {salon.status_until ? ` (يعود ${formatTimeAr(salon.status_until)})` : ''}
+                {salon.status_until ? (() => {
+                  const diffMin = Math.max(0, Math.ceil((new Date(salon.status_until).getTime() - nowMs) / 60_000));
+                  return ` (يعود ${formatTimeAr(salon.status_until)} • بعد ${diffMin} د)`;
+                })() : ''}
               </span>
             </div>
             <div className="flex flex-wrap gap-1.5">

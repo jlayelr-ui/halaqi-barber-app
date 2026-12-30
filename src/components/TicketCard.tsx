@@ -1,8 +1,32 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Clock, MessageCircle, Star, CheckCircle2 } from 'lucide-react';
 import type { Appointment } from '../types';
 import { APPOINTMENT_STATUS_META, kidsLabel } from '../types';
 import { buildWhatsAppUrl } from '../lib/phone';
+
+function playAlertChime() {
+  try {
+    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+      navigator.vibrate([200, 100, 200]);
+    }
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    osc.frequency.setValueAtTime(1174.66, ctx.currentTime + 0.12);
+    gain.gain.setValueAtTime(0.12, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.45);
+  } catch {
+    // Ignore autoplay or audio errors
+  }
+}
 
 interface Props {
   appointment: Appointment;
@@ -46,6 +70,20 @@ export const TicketCard: React.FC<Props> = ({
     effectiveGrace,
     appointment.status === 'waiting'
   );
+
+  const alertedCalledRef = useRef(false);
+  const alertedNextRef = useRef(false);
+
+  useEffect(() => {
+    if (appointment.status !== 'waiting') return;
+    if (appointment.called_at && !alertedCalledRef.current) {
+      alertedCalledRef.current = true;
+      playAlertChime();
+    } else if (!appointment.called_at && aheadCount === 1 && !alertedNextRef.current) {
+      alertedNextRef.current = true;
+      playAlertChime();
+    }
+  }, [appointment.status, appointment.called_at, aheadCount]);
 
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
