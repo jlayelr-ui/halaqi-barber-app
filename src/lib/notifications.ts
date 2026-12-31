@@ -15,24 +15,28 @@ export async function requestNotificationPermission(): Promise<boolean> {
   return result === 'granted';
 }
 
-export function triggerDeviceNotification(title: string, body: string, url = '/'): void {
+export function triggerDeviceNotification(
+  title: string,
+  body: string,
+  url = '/',
+  tag?: string
+): void {
   if (typeof window === 'undefined' || !('Notification' in window)) return;
   if (Notification.permission !== 'granted') return;
+  const options: NotificationOptions & { renotify?: boolean } = {
+    body,
+    dir: 'rtl',
+    lang: 'ar',
+    icon: '/icon-192.png',
+    ...(tag ? { tag, renotify: false } : {}),
+  };
   try {
-    new Notification(title, {
-      body,
-      dir: 'rtl',
-      lang: 'ar',
-      icon: '/icon-192.png',
-    });
+    new Notification(title, options);
   } catch {
     navigator.serviceWorker?.ready
       .then((reg) =>
         reg.showNotification(title, {
-          body,
-          dir: 'rtl',
-          lang: 'ar',
-          icon: '/icon-192.png',
+          ...options,
           data: { url },
         })
       )

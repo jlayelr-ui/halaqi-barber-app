@@ -150,7 +150,7 @@ export default function App() {
   const legacyMyIdsRef = useRef<Set<string>>(loadLegacyMyIds());
   const clearedCustNotifsRef = useRef<Set<string>>(loadStringSet(CUSTOMER_NOTIF_KEYS.cleared));
   const readCustNotifsRef = useRef<Set<string>>(loadStringSet(CUSTOMER_NOTIF_KEYS.read));
-  const seenNotifIdsRef = useRef<Set<string>>(new Set());
+  const seenNotifIdsRef = useRef<Set<string>>(loadStringSet(CUSTOMER_NOTIF_KEYS.seen));
   const activeSalonIdRef = useRef<string>(DEFAULT_SALON_ID);
 
   const [toast, setToast] = useState<string | null>(null);
@@ -214,13 +214,25 @@ export default function App() {
       setMyTickets(res.appointments);
 
       const custNotifs = applyCustomerNotifFilters(res.notifications);
+      const now = Date.now();
+      let seenDirty = false;
       for (const n of custNotifs) {
         if (!seenNotifIdsRef.current.has(n.id)) {
           seenNotifIdsRef.current.add(n.id);
-          if (!n.is_read) {
-            triggerDeviceNotification(n.title, n.body);
+          seenDirty = true;
+          const isFresh = now - new Date(n.created_at).getTime() < 15 * 60 * 1000;
+          if (!n.is_read && isFresh) {
+            triggerDeviceNotification(
+              n.title,
+              n.body,
+              '/',
+              n.appointment_id ? `ticket-${n.appointment_id}` : n.id
+            );
           }
         }
+      }
+      if (seenDirty) {
+        saveStringSet(CUSTOMER_NOTIF_KEYS.seen, seenNotifIdsRef.current);
       }
       setNotifications((prev) => {
         const barberSide = prev.filter((n) => n.target_role === 'barber');
@@ -256,14 +268,23 @@ export default function App() {
             called_at: a.called_at,
           }))
       );
-      setNotifications((prev) => {
-        const custSide = prev.filter((n) => n.target_role === 'customer');
-        for (const n of dash.notifications) {
-          if (!seenNotifIdsRef.current.has(n.id)) {
-            seenNotifIdsRef.current.add(n.id);
-            if (!n.is_read) triggerDeviceNotification(n.title, n.body);
+      const now = Date.now();
+      let seenDirty = false;
+      for (const n of dash.notifications) {
+        if (!seenNotifIdsRef.current.has(n.id)) {
+          seenNotifIdsRef.current.add(n.id);
+          seenDirty = true;
+          const isFresh = now - new Date(n.created_at).getTime() < 15 * 60 * 1000;
+          if (!n.is_read && isFresh) {
+            triggerDeviceNotification(n.title, n.body, '/', n.id);
           }
         }
+      }
+      if (seenDirty) {
+        saveStringSet(CUSTOMER_NOTIF_KEYS.seen, seenNotifIdsRef.current);
+      }
+      setNotifications((prev) => {
+        const custSide = prev.filter((n) => n.target_role === 'customer');
         return [...dash.notifications, ...custSide].sort((a, b) =>
           b.created_at.localeCompare(a.created_at)
         );
@@ -1545,6 +1566,7 @@ export default function App() {
             publicQueue={publicQueue}
             reviews={reviews}
             myAppointments={myTickets}
+            hasServerNotifications={isLive && schemaVersion === 'v2'}
             onSelectSalon={(s) => void handleSelectSalon(s)}
             onOpenQrScanner={() => setQrOpen(true)}
             onBook={handleBook}

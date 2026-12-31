@@ -39,6 +39,7 @@ interface Props {
   publicQueue: QueueItemPublic[];
   reviews: ReviewItem[];
   myAppointments: Appointment[];
+  hasServerNotifications?: boolean;
   onSelectSalon: (salon: Salon) => void;
   onOpenQrScanner: () => void;
   onBook: (payload: {
@@ -68,6 +69,7 @@ export const CustomerView: React.FC<Props> = ({
   publicQueue,
   reviews,
   myAppointments,
+  hasServerNotifications = false,
   onSelectSalon,
   onOpenQrScanner,
   onBook,
@@ -645,6 +647,7 @@ export const CustomerView: React.FC<Props> = ({
                   graceMinutes={a.grace_minutes ?? salon.grace_minutes}
                   aheadCount={aheadCount}
                   estMinutes={estMinutes}
+                  hasServerNotifications={hasServerNotifications}
                   onCancel={onCancel}
                   onSubmitReview={onSubmitReview}
                 />

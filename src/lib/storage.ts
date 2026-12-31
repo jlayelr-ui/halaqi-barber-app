@@ -5,6 +5,8 @@ const LEGACY_MY_APPTS_KEY = 'halaqi_my_appointment_ids';
 const BARBER_SESSION_KEY = 'halaqi_barber_session_v2';
 const CLEARED_CUSTOMER_NOTIFS_KEY = 'halaqi_cleared_cust_notifs_v2';
 const READ_CUSTOMER_NOTIFS_KEY = 'halaqi_read_cust_notifs_v2';
+const SEEN_NOTIFS_KEY = 'halaqi_seen_notif_ids_v1';
+const ALERTED_TICKETS_KEY = 'halaqi_alerted_tickets_v1';
 
 export interface StoredBarberSession {
   salonId: string;
@@ -110,6 +112,8 @@ export function saveStringSet(key: string, set: Set<string>): void {
 export const CUSTOMER_NOTIF_KEYS = {
   cleared: CLEARED_CUSTOMER_NOTIFS_KEY,
   read: READ_CUSTOMER_NOTIFS_KEY,
+  seen: SEEN_NOTIFS_KEY,
+  alertedTickets: ALERTED_TICKETS_KEY,
 };
 
 const CUSTOMER_PROFILE_KEY = 'halaqi_customer_profile_v1';

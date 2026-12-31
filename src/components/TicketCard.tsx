@@ -4,6 +4,7 @@ import type { Appointment } from '../types';
 import { APPOINTMENT_STATUS_META, kidsLabel } from '../types';
 import { buildWhatsAppUrl } from '../lib/phone';
 import { requestNotificationPermission, triggerDeviceNotification } from '../lib/notifications';
+import { CUSTOMER_NOTIF_KEYS, loadStringSet, saveStringSet } from '../lib/storage';
 
 function playAlertChime() {
   try {
@@ -36,6 +37,7 @@ interface Props {
   graceMinutes?: number;
   aheadCount: number;
   estMinutes: number;
+  hasServerNotifications?: boolean;
   onCancel: (appointment: Appointment) => void;
   onSubmitReview: (appointment: Appointment, rating: number, comment: string) => Promise<void>;
 }
@@ -61,6 +63,7 @@ export const TicketCard: React.FC<Props> = ({
   graceMinutes = 10,
   aheadCount,
   estMinutes,
+  hasServerNotifications = false,
   onCancel,
   onSubmitReview,
 }) => {
@@ -72,30 +75,54 @@ export const TicketCard: React.FC<Props> = ({
     appointment.status === 'waiting'
   );
 
-  const alertedCalledRef = useRef(false);
-  const alertedNextRef = useRef(false);
+  const alertedKeysRef = useRef<Set<string>>(loadStringSet(CUSTOMER_NOTIF_KEYS.alertedTickets));
   const [notifPerm, setNotifPerm] = useState<string>(() =>
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
   );
 
   useEffect(() => {
     if (appointment.status !== 'waiting') return;
-    if (appointment.called_at && !alertedCalledRef.current) {
-      alertedCalledRef.current = true;
-      playAlertChime();
-      triggerDeviceNotification(
-        'حان دورك الآن! ✂️',
-        `تذكرتك #${appointment.ticket_number} في ${appointment.salon_name || salonName} — تفضل بالحضور.`
-      );
-    } else if (!appointment.called_at && aheadCount === 1 && !alertedNextRef.current) {
-      alertedNextRef.current = true;
-      playAlertChime();
-      triggerDeviceNotification(
-        'دورك اقترب!',
-        `بقي شخص واحد قبلك لتذكرتك #${appointment.ticket_number} في ${appointment.salon_name || salonName}.`
-      );
+    const alerted = alertedKeysRef.current;
+
+    if (appointment.called_at) {
+      const calledKey = `called:${appointment.id}:${appointment.called_at}`;
+      if (!alerted.has(calledKey)) {
+        alerted.add(calledKey);
+        saveStringSet(CUSTOMER_NOTIF_KEYS.alertedTickets, alerted);
+        playAlertChime();
+        if (!hasServerNotifications) {
+          triggerDeviceNotification(
+            'حان دورك الآن! ✂️',
+            `تذكرتك #${appointment.ticket_number} في ${appointment.salon_name || salonName} — تفضل بالحضور.`,
+            '/',
+            `ticket-${appointment.id}`
+          );
+        }
+      }
+    } else if (aheadCount === 1) {
+      const nextKey = `next:${appointment.id}`;
+      if (!alerted.has(nextKey)) {
+        alerted.add(nextKey);
+        saveStringSet(CUSTOMER_NOTIF_KEYS.alertedTickets, alerted);
+        playAlertChime();
+        triggerDeviceNotification(
+          'دورك اقترب!',
+          `بقي شخص واحد قبلك لتذكرتك #${appointment.ticket_number} في ${appointment.salon_name || salonName}.`,
+          '/',
+          `ticket-next-${appointment.id}`
+        );
+      }
     }
-  }, [appointment.status, appointment.called_at, appointment.ticket_number, appointment.salon_name, salonName, aheadCount]);
+  }, [
+    appointment.id,
+    appointment.status,
+    appointment.called_at,
+    appointment.ticket_number,
+    appointment.salon_name,
+    salonName,
+    aheadCount,
+    hasServerNotifications,
+  ]);
 
   const handleEnableNotifications = async () => {
     const granted = await requestNotificationPermission();
