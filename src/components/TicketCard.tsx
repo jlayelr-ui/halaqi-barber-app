@@ -92,8 +92,8 @@ export const TicketCard: React.FC<Props> = ({
         playAlertChime();
         if (!hasServerNotifications) {
           triggerDeviceNotification(
-            'حان دورك الآن! ✂️',
-            `تذكرتك #${appointment.ticket_number} في ${appointment.salon_name || salonName} — تفضل بالحضور.`,
+            'دورك جاهز! ✂️',
+            'تذكير بدورك عند الحلاق .',
             '/',
             `ticket-${appointment.id}`
           );
@@ -106,8 +106,8 @@ export const TicketCard: React.FC<Props> = ({
         saveStringSet(CUSTOMER_NOTIF_KEYS.alertedTickets, alerted);
         playAlertChime();
         triggerDeviceNotification(
-          'دورك اقترب!',
-          `بقي شخص واحد قبلك لتذكرتك #${appointment.ticket_number} في ${appointment.salon_name || salonName}.`,
+          'قريب دورك ✨',
+          'يا غالي اللي قبلك بدأ في الحلاقة ، حاول ما تتأخرش على دورك',
           '/',
           `ticket-next-${appointment.id}`
         );

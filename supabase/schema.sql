@@ -1564,9 +1564,8 @@ begin
         p_salon_id,
         'customer',
         v_next.id,
-        'أنت التالي! دور #' || v_next.ticket_number,
-        'بدأت خدمة الزبون الذي قبلك (#' || v_appt.ticket_number || ') لدى ' || v_next.barber_name ||
-        '، يرجى التوجه إلى ' || v_salon.name || ' — مهلة التأخير ' || v_salon.grace_minutes || ' دقائق.'
+        'قريب دورك ✨',
+        'يا غالي اللي قبلك بدأ في الحلاقة ، حاول ما تتأخرش على دورك'
       );
       v_notified_ticket := v_next.ticket_number;
       v_notified_customer := v_next.customer_name;
@@ -1615,8 +1614,8 @@ begin
     p_salon_id,
     'customer',
     v_appt.id,
-    'حان دورك! تذكرة #' || v_appt.ticket_number,
-    'يرجى الحضور الآن إلى ' || v_salon.name || ' — بدأت مهلة الانتظار (' || v_salon.grace_minutes || ' دقائق).'
+    'دورك جاهز! ✂️',
+    'تذكير بدورك عند الحلاق .'
   );
 
   return to_jsonb(v_appt);
