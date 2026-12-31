@@ -1377,7 +1377,47 @@ export default function App() {
     }
     return true;
   };
+  const pushSyncKeyRef = useRef<string>('');
+  useEffect(() => {
+    if (!isLive || schemaVersion !== 'v2') return;
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    if (Notification.permission !== 'granted') return;
 
+    const barberToken = role === 'barber' ? barberSession?.token ?? '' : '';
+    const ticketId = role === 'customer' ? myTickets[0]?.id ?? '' : '';
+    const cancelToken = role === 'customer' ? myTickets[0]?.cancel_token ?? '' : '';
+    if (!barberToken && (!ticketId || !cancelToken)) return;
+
+    const syncKey = `${role}:${salon.id}:${barberToken}:${ticketId}`;
+    if (pushSyncKeyRef.current === syncKey) return;
+    pushSyncKeyRef.current = syncKey;
+
+    void subscribeWebPush()
+      .then((sub) => {
+        if (!sub) {
+          pushSyncKeyRef.current = '';
+          return;
+        }
+        if (barberToken) {
+          return savePushSubscription({
+            salonId: salon.id,
+            targetRole: 'barber',
+            sessionToken: barberToken,
+            ...sub,
+          });
+        }
+        return savePushSubscription({
+          salonId: myTickets[0].salon_id,
+          targetRole: 'customer',
+          appointmentId: ticketId,
+          cancelToken,
+          ...sub,
+        });
+      })
+      .catch(() => {
+        pushSyncKeyRef.current = '';
+      });
+  }, [barberSession, isLive, myTickets, role, salon.id, schemaVersion]);
   const visibleNotifications = useMemo(() => {
     if (role !== 'customer' || !isV2Active) return notifications;
     const myIds = new Set(myTickets.map((t) => t.id));
