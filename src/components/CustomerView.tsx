@@ -443,11 +443,11 @@ export const CustomerView: React.FC<Props> = ({
             </div>
           </div>
 
-          {/* 2. Barber selection + Any available */}
-          <div className="space-y-2">
-            <h3 className="text-sm font-bold px-1">2. اختر الحلاق</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {activeBarbers.length > 1 && (
+          {/* 2. Barber selection + Any available (only for multi-barber salons) */}
+          {activeBarbers.length > 1 && (
+            <div className="space-y-2">
+              <h3 className="text-sm font-bold px-1">2. اختر الحلاق</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   onClick={() => setSelectedBarberId('any')}
@@ -470,39 +470,37 @@ export const CustomerView: React.FC<Props> = ({
                     {salonEstWait === 0 ? 'فوري' : `~${salonEstWait} د`}
                   </span>
                 </button>
-              )}
 
-              {activeBarbers.map((b) => {
-                const stats = perBarberStats[b.id] ?? { waitingCount: 0, waitMinutes: 0 };
-                const isSelected =
-                  selectedBarberId === b.id ||
-                  (activeBarbers.length === 1 && selectedBarberId === 'any');
-                return (
-                  <button
-                    key={b.id}
-                    type="button"
-                    onClick={() => setSelectedBarberId(b.id)}
-                    className={`text-right p-3.5 rounded-2xl border flex items-center justify-between gap-2 transition-all ${
-                      isSelected
-                        ? 'bg-amber-400/10 border-amber-400'
-                        : 'bg-slate-900 border-slate-800'
-                    }`}
-                  >
-                    <div>
-                      <p className="text-sm font-bold">{b.name}</p>
-                      <p className="text-xs text-slate-400">
-                        {b.role} • {stats.waitingCount} انتظار (
-                        {stats.waitMinutes === 0 ? 'متاح' : `~${stats.waitMinutes} د`})
-                      </p>
-                    </div>
-                    <span className="text-xs font-semibold text-amber-400 shrink-0">
-                      {(b.rating_count ?? 0) > 0 ? `★ ${Number(b.rating).toFixed(1)}` : 'جديد'}
-                    </span>
-                  </button>
-                );
-              })}
+                {activeBarbers.map((b) => {
+                  const stats = perBarberStats[b.id] ?? { waitingCount: 0, waitMinutes: 0 };
+                  const isSelected = selectedBarberId === b.id;
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => setSelectedBarberId(b.id)}
+                      className={`text-right p-3.5 rounded-2xl border flex items-center justify-between gap-2 transition-all ${
+                        isSelected
+                          ? 'bg-amber-400/10 border-amber-400'
+                          : 'bg-slate-900 border-slate-800'
+                      }`}
+                    >
+                      <div>
+                        <p className="text-sm font-bold">{b.name}</p>
+                        <p className="text-xs text-slate-400">
+                          {b.role} • {stats.waitingCount} انتظار (
+                          {stats.waitMinutes === 0 ? 'متاح' : `~${stats.waitMinutes} د`})
+                        </p>
+                      </div>
+                      <span className="text-xs font-semibold text-amber-400 shrink-0">
+                        {(b.rating_count ?? 0) > 0 ? `★ ${Number(b.rating).toFixed(1)}` : 'جديد'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Kids counter */}
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between gap-3">
