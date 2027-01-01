@@ -79,6 +79,8 @@ import {
   triggerDeviceNotification,
 } from './lib/notifications';
 import { NotificationBell } from './components/NotificationBell';
+import { InstallBanner } from './components/InstallBanner';
+
 import { CustomerView } from './components/CustomerView';
 import { QrScannerModal } from './components/QrScannerModal';
 
@@ -105,7 +107,7 @@ export default function App() {
     isSupabaseConfigured ? [] : [DEFAULT_SALON]
   );
   const [waitingCounts, setWaitingCounts] = useState<Record<string, number>>(
-    isSupabaseConfigured ? {} : { [DEFAULT_SALON_ID]: 2 }
+    isSupabaseConfigured? {} : { [DEFAULT_SALON_ID]: 2 }
   );
 
   const [salon, setSalon] = useState<Salon>(DEFAULT_SALON);
@@ -1512,7 +1514,8 @@ export default function App() {
             </div>
           </div>
         </header>
-
+<InstallBanner />
+        
         {/* DB Error Diagnostic Banner */}
         {dbStatus === 'error' && dbError && (
           <div className="bg-rose-500/10 border border-rose-500/40 rounded-2xl p-3.5 flex items-start justify-between gap-3 print:hidden">
