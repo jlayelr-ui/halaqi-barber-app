@@ -22,7 +22,6 @@ import type {
 } from '../types';
 import { DAY_OFF_LABELS, SALON_STATUS_META, formatTimeAr, kidsLabel, waitingCountLabel } from '../types';
 import { normalizeLibyanPhone } from '../lib/phone';
-import { loadRecentSalonIds, saveRecentSalonId } from '../lib/storage';
 import { TicketCard } from './TicketCard';
 
 interface Props {
@@ -88,12 +87,6 @@ export const CustomerView: React.FC<Props> = ({
   const [recoverOpen, setRecoverOpen] = useState(false);
   const [recoverPhone, setRecoverPhone] = useState('');
   const [recoverTicket, setRecoverTicket] = useState('');
-const [recentSalonIds, setRecentSalonIds] = useState<string[]>(() => loadRecentSalonIds());
-
-const handlePickSalon = (item: Salon) => {
-  setRecentSalonIds(saveRecentSalonId(item.id));
-  onSelectSalon(item);
-};
 
   const activeBarbers = useMemo(() => barbers.filter((b) => b.active), [barbers]);
   const activeServices = useMemo(() => services.filter((s) => s.active), [services]);
@@ -159,7 +152,6 @@ const handlePickSalon = (item: Salon) => {
     if (!isFullPhoneEntered) return [];
     return salons.filter((s) => normalizeLibyanPhone(s.phone) === normSearchPhone);
   }, [salons, isFullPhoneEntered, normSearchPhone]);
-);
 
   const activeMyTickets = useMemo(
     () => myAppointments.filter((a) => a.status === 'waiting' || a.status === 'in_progress'),
@@ -370,7 +362,6 @@ const handlePickSalon = (item: Salon) => {
                       )}
                   </div>
                 )}
-                )}
               </div>
               <span
                 className={`px-3 py-1 rounded-full text-xs font-semibold bg-slate-950 border border-slate-800 ${statusMeta.colorClass}`}
@@ -384,6 +375,7 @@ const handlePickSalon = (item: Salon) => {
                 <p className="text-lg font-bold tabular-nums mt-0.5">{totalWaiting}</p>
               </div>
               <div className="bg-slate-950 rounded-2xl p-2.5 text-center">
+                <p className="text-xs text-slate-400">
                   {activeBarbers.length > 1 ? 'أقرب دور متاح' : 'الانتظار المتوقع'}
                 </p>
                 <p className="text-lg font-bold tabular-nums text-amber-400 mt-0.5">

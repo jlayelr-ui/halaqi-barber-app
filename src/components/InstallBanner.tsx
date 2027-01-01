@@ -10,7 +10,6 @@ const DISMISS_KEY = 'halaqi_install_dismissed_v1';
 
 export const InstallBanner: React.FC = () => {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [showIosHint, setShowIosHint] = useState(false);
   const [dismissed, setDismissed] = useState(() => {
     try {
       return window.localStorage.getItem(DISMISS_KEY) === '1';
@@ -18,20 +17,22 @@ export const InstallBanner: React.FC = () => {
       return false;
     }
   });
+  const [showIosHint, setShowIosHint] = useState(() => {
+    if (dismissed || typeof window === 'undefined') return false;
+    const isStandalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      Boolean((window.navigator as { standalone?: boolean }).standalone);
+    if (isStandalone) return false;
+    const ua = window.navigator.userAgent.toLowerCase();
+    return /iphone|ipad|ipod/.test(ua) && !/crios|fxios/.test(ua);
+  });
 
   useEffect(() => {
-    if (dismissed || typeof window === 'undefined') return;
+    if (dismissed || showIosHint || typeof window === 'undefined') return;
     const isStandalone =
       window.matchMedia('(display-mode: standalone)').matches ||
       Boolean((window.navigator as { standalone?: boolean }).standalone);
     if (isStandalone) return;
-
-    const ua = window.navigator.userAgent.toLowerCase();
-    const isIos = /iphone|ipad|ipod/.test(ua) && !/crios|fxios/.test(ua);
-    if (isIos) {
-      setShowIosHint(true);
-      return;
-    }
 
     const handler = (e: Event) => {
       e.preventDefault();
@@ -39,7 +40,7 @@ export const InstallBanner: React.FC = () => {
     };
     window.addEventListener('beforeinstallprompt', handler);
     return () => window.removeEventListener('beforeinstallprompt', handler);
-  }, [dismissed]);
+  }, [dismissed, showIosHint]);
 
   const handleDismiss = () => {
     setDismissed(true);
