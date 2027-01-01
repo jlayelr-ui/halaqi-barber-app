@@ -399,7 +399,11 @@ export const BarberDashboard: React.FC<Props> = ({
 
           <p className="text-[11px] text-slate-400 text-center leading-relaxed flex items-center justify-center gap-1.5">
             <Lock className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            <span>لوحة التحكم خاصة بك ومحمية برمز PIN ولا تظهر لأي مستخدم آخر.</span>
+            <span>
+  {authTab === 'login'
+    ? 'لوحة التحكم خاصة بك ومحمية برمز PIN ولا تظهر لأي مستخدم آخر.'
+    : 'بعد التسجيل ستحصل فوراً على رابط مباشر ورمز QR خاص بصالونك محمي برمز PIN.'}
+</span>
           </p>
 
           {!isV2 && (
@@ -1052,7 +1056,9 @@ export const BarberDashboard: React.FC<Props> = ({
                     <span>•</span>
                     <span className="text-amber-400 inline-flex items-center gap-0.5">
                       <Star className="w-3 h-3 fill-amber-400" />
-                      {Number(b.rating).toFixed(1)} ({b.rating_count ?? 0})
+                      {(b.rating_count ?? 0) > 0
+  ? `${Number(b.rating).toFixed(1)} (${b.rating_count})`
+  : 'جديد'}
                     </span>
                   </p>
                 </div>
@@ -1163,7 +1169,11 @@ export const BarberDashboard: React.FC<Props> = ({
                     تعديل
                   </button>
                   <button
-                    onClick={() => void onDeleteService(s.id)}
+                    onClick={() => {
+  if (window.confirm(`هل تريد حذف خدمة "${s.name}"؟`)) {
+    void onDeleteService(s.id);
+  }
+}}
                     className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-xs font-semibold text-rose-400"
                   >
                     حذف
