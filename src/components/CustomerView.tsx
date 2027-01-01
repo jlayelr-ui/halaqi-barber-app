@@ -22,6 +22,7 @@ import type {
 } from '../types';
 import { DAY_OFF_LABELS, SALON_STATUS_META, formatTimeAr, kidsLabel, waitingCountLabel } from '../types';
 import { normalizeLibyanPhone } from '../lib/phone';
+import { loadRecentSalonIds, saveRecentSalonId } from '../lib/storage';
 import { TicketCard } from './TicketCard';
 
 interface Props {
@@ -87,6 +88,12 @@ export const CustomerView: React.FC<Props> = ({
   const [recoverOpen, setRecoverOpen] = useState(false);
   const [recoverPhone, setRecoverPhone] = useState('');
   const [recoverTicket, setRecoverTicket] = useState('');
+  const [recentSalonIds, setRecentSalonIds] = useState<string[]>(() => loadRecentSalonIds());
+
+  const handlePickSalon = (item: Salon) => {
+    setRecentSalonIds(saveRecentSalonId(item.id));
+    onSelectSalon(item);
+  };
 
   const activeBarbers = useMemo(() => barbers.filter((b) => b.active), [barbers]);
   const activeServices = useMemo(() => services.filter((s) => s.active), [services]);
@@ -145,13 +152,30 @@ export const CustomerView: React.FC<Props> = ({
     return Math.min(...activeBarbers.map((b) => perBarberStats[b.id]?.waitMinutes ?? 0));
   }, [activeBarbers, perBarberStats, publicQueue, totalWaiting]);
 
-    const normSearchPhone = useMemo(() => normalizeLibyanPhone(searchQuery), [searchQuery]);
+  const trimmedQuery = searchQuery.trim().toLowerCase();
+  const normSearchPhone = normalizeLibyanPhone(searchQuery);
   const isFullPhoneEntered = normSearchPhone.length >= 9;
+  const isNameSearch = trimmedQuery.length >= 2 && !/^\d[\d\s\-+]*$/.test(trimmedQuery);
+  const isSearchActive = isFullPhoneEntered || isNameSearch;
 
   const visibleSalons = useMemo(() => {
-    if (!isFullPhoneEntered) return [];
-    return salons.filter((s) => normalizeLibyanPhone(s.phone) === normSearchPhone);
-  }, [salons, isFullPhoneEntered, normSearchPhone]);
+    if (isFullPhoneEntered) {
+      return salons.filter((s) => normalizeLibyanPhone(s.phone) === normSearchPhone);
+    }
+    if (isNameSearch) {
+      return salons.filter((s) => s.name.toLowerCase().includes(trimmedQuery));
+    }
+    return [];
+  }, [salons, isFullPhoneEntered, normSearchPhone, isNameSearch, trimmedQuery]);
+
+  const recentSalons = useMemo(
+    () =>
+      recentSalonIds
+        .map((id) => salons.find((s) => s.id === id))
+        .filter((s): s is Salon => Boolean(s))
+        .slice(0, 2),
+    [recentSalonIds, salons]
+  );
 
   const activeMyTickets = useMemo(
     () => myAppointments.filter((a) => a.status === 'waiting' || a.status === 'in_progress'),
@@ -217,23 +241,54 @@ export const CustomerView: React.FC<Props> = ({
   };
 
   if (screen === 'search') {
+    const renderSalonCard = (item: Salon) => {
+      const itemMeta = SALON_STATUS_META[item.status] || SALON_STATUS_META.open;
+      const waitingCount = waitingCounts[item.id] ?? item.waiting_count ?? 0;
+      return (
+        <button
+          key={item.id}
+          disabled={isBusy}
+          onClick={() => handlePickSalon(item)}
+          className="w-full text-right bg-slate-900 border border-slate-800 hover:border-amber-400/60 rounded-2xl p-4 flex items-center justify-between gap-3 transition-colors disabled:opacity-60"
+        >
+          <div className="space-y-1 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-sm font-bold">{item.name}</span>
+              <span className={`text-xs font-semibold ${itemMeta.colorClass}`}>
+                • {itemMeta.badge}
+              </span>
+            </div>
+            <p className="text-xs text-slate-400 font-mono inline-block" dir="ltr">
+              {item.phone}
+            </p>
+            <p className="text-xs text-slate-400">
+              في الانتظار الآن: {waitingCountLabel(waitingCount)}
+            </p>
+          </div>
+          <span className="shrink-0 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold">
+            دخول
+          </span>
+        </button>
+      );
+    };
+
     return (
       <section className="space-y-4">
         <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-4">
           <div>
             <h2 className="text-base font-bold">إبحث على حلاقك المفضل</h2>
             <p className="text-xs text-slate-400 mt-1">
-              أدخل رقم هاتف الحلاق بالكامل أو امسح رمز QR للدخول مباشرة إلى طابوره.
+              أدخل رقم هاتف الحلاق أو اسم الصالون أو امسح رمز QR للدخول مباشرة إلى طابوره.
             </p>
           </div>
           <div className="flex gap-2">
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
               <input
-                type="tel"
+                type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="أدخل رقم الهاتف بالكامل (09XXXXXXXX)"
+                placeholder="رقم الهاتف أو اسم الصالون"
                 className="w-full pr-9 pl-3 py-2.5 rounded-xl text-sm bg-slate-950 border border-slate-800 focus:outline-none focus:border-amber-400"
               />
             </div>
@@ -247,44 +302,25 @@ export const CustomerView: React.FC<Props> = ({
           </div>
         </div>
 
-        {isFullPhoneEntered && (
+        {!isSearchActive && recentSalons.length > 0 && (
+          <div className="space-y-2.5">
+            <p className="text-xs font-bold text-slate-400 px-1 flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-amber-400" />
+              آخر صالون زرته
+            </p>
+            {recentSalons.map(renderSalonCard)}
+          </div>
+        )}
+
+        {isSearchActive && (
           <div className="space-y-2.5">
             {visibleSalons.length > 0 ? (
-              visibleSalons.map((item) => {
-                const itemMeta = SALON_STATUS_META[item.status] || SALON_STATUS_META.open;
-                const waitingCount = waitingCounts[item.id] ?? item.waiting_count ?? 0;
-                return (
-                  <button
-                    key={item.id}
-                    disabled={isBusy}
-                    onClick={() => onSelectSalon(item)}
-                    className="w-full text-right bg-slate-900 border border-slate-800 hover:border-amber-400/60 rounded-2xl p-4 flex items-center justify-between gap-3 transition-colors disabled:opacity-60"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-sm font-bold">{item.name}</span>
-                        <span className={`text-xs font-semibold ${itemMeta.colorClass}`}>
-                          • {itemMeta.badge}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-400 font-mono" dir="ltr">
-                        {item.phone}
-                      </p>
-                      <p className="text-xs text-slate-400">
-                        في الانتظار الآن: {waitingCountLabel(waitingCount)}
-                      </p>
-                    </div>
-                    <span className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold">
-                      دخول
-                    </span>
-                  </button>
-                );
-              })
+              visibleSalons.map(renderSalonCard)
             ) : (
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 text-center text-xs text-slate-400">
                 {isConnecting
                   ? 'جاري البحث في قاعدة البيانات...'
-                  : 'لم يتم العثور على حلاق بهذا الرقم.'}
+                  : 'لم يتم العثور على صالون مطابق لبحثك.'}
               </div>
             )}
           </div>
