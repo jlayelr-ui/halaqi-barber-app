@@ -364,11 +364,26 @@ const recentSalons = useMemo(
                 <p className="text-xs text-slate-400 font-mono mt-0.5" dir="ltr">
                   {salon.phone}
                 </p>
-                {salon.working_hours && (
-                  <p className="text-[11px] text-slate-500 mt-1 flex items-center gap-1">
-                    <Clock className="w-3 h-3" />
-                    الدوام: {salon.working_hours.open} - {salon.working_hours.close}
-                  </p>
+                                {salon.working_hours && (
+                  <div className="text-[11px] text-slate-500 mt-1 space-y-0.5">
+                    <p className="flex items-center gap-1">
+                      <Clock className="w-3 h-3" />
+                      الدوام: {salon.working_hours.open} - {salon.working_hours.close}
+                    </p>
+                    {salon.working_hours.day_off && (
+                      <p className="text-rose-400/90">
+                        العطلة الأسبوعية: {DAY_OFF_LABELS[salon.working_hours.day_off] || salon.working_hours.day_off}
+                      </p>
+                    )}
+                    {salon.working_hours.day_off !== 'friday' &&
+                      salon.working_hours.friday_open &&
+                      salon.working_hours.friday_close && (
+                        <p className="text-amber-400/90">
+                          الجمعة: {salon.working_hours.friday_open} - {salon.working_hours.friday_close}
+                        </p>
+                      )}
+                  </div>
+                )}
                 )}
               </div>
               <span
