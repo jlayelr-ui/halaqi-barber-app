@@ -1470,7 +1470,7 @@ export default function App() {
             </div>
             <div className="min-w-0">
               <h1 className="text-lg font-bold tracking-tight truncate">
-                {role === 'customer' && custScreen === 'search' ? 'حلاقي' : salon.name}
+                {(role === 'customer' && custScreen === 'search') || (role === 'barber' && !barberLoggedIn) ? 'حلاقي' : salon.name}
               </h1>
               <p className={`text-xs truncate flex items-center gap-1 ${dbStatusMeta.color}`}>
                 <Database className="w-3 h-3 shrink-0" />
