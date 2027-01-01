@@ -337,34 +337,42 @@ export const CustomerView: React.FC<Props> = ({
           {/* Salon summary card */}
           <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
             <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="text-base font-bold">{salon.name}</h2>
-                <p className="text-xs text-slate-400 font-mono mt-0.5" dir="ltr">
-                  {salon.phone}
-                </p>
-                                {salon.working_hours && (
-                  <div className="text-[11px] text-slate-500 mt-1 space-y-0.5">
-                    <p className="flex items-center gap-1">
-                      <Clock className="w-3 h-3" />
-                      الدوام: {salon.working_hours.open} - {salon.working_hours.close}
-                    </p>
+              <div className="min-w-0 space-y-1.5">
+                <div>
+                  <h2 className="text-base font-bold leading-snug">{salon.name}</h2>
+                  <p className="text-xs text-slate-400 font-mono mt-0.5 inline-block" dir="ltr">
+                    {salon.phone}
+                  </p>
+                </div>
+                {salon.working_hours && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-300">
+                      <Clock className="w-3 h-3 text-slate-400 shrink-0" />
+                      <span>الدوام:</span>
+                      <span dir="ltr" className="tabular-nums">
+                        {salon.working_hours.open} - {salon.working_hours.close}
+                      </span>
+                    </span>
                     {salon.working_hours.day_off && (
-                      <p className="text-rose-400/90">
-                        العطلة الأسبوعية: {DAY_OFF_LABELS[salon.working_hours.day_off] || salon.working_hours.day_off}
-                      </p>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-300">
+                        عطلة: {DAY_OFF_LABELS[salon.working_hours.day_off] || salon.working_hours.day_off}
+                      </span>
                     )}
                     {salon.working_hours.day_off !== 'friday' &&
                       salon.working_hours.friday_open &&
                       salon.working_hours.friday_close && (
-                        <p className="text-amber-400/90">
-                          الجمعة: {salon.working_hours.friday_open} - {salon.working_hours.friday_close}
-                        </p>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-300">
+                          <span>الجمعة:</span>
+                          <span dir="ltr" className="tabular-nums">
+                            {salon.working_hours.friday_open} - {salon.working_hours.friday_close}
+                          </span>
+                        </span>
                       )}
                   </div>
                 )}
               </div>
               <span
-                className={`px-3 py-1 rounded-full text-xs font-semibold bg-slate-950 border border-slate-800 ${statusMeta.colorClass}`}
+                className={`shrink-0 px-3 py-1 rounded-full text-xs font-semibold bg-slate-950 border border-slate-800 ${statusMeta.colorClass}`}
               >
                 {statusMeta.badge}
               </span>
