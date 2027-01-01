@@ -1492,6 +1492,7 @@ export default function App() {
             />
             <div className="inline-flex p-1 rounded-xl bg-slate-900 border border-slate-800">
               <button
+               type="button"
                 onClick={() => setRole('customer')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                   role === 'customer' ? 'bg-amber-400 text-slate-950' : 'text-slate-400'
@@ -1500,6 +1501,7 @@ export default function App() {
                 الزبون
               </button>
               <button
+               type="button"
                 onClick={() => setRole('barber')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                   role === 'barber' ? 'bg-amber-400 text-slate-950' : 'text-slate-400'
@@ -1519,6 +1521,7 @@ export default function App() {
               <p className="text-xs text-rose-200 leading-relaxed">{dbError}</p>
             </div>
             <button
+             type="button"
               onClick={() => void bootstrap()}
               className="px-2.5 py-1.5 rounded-xl bg-slate-950 border border-rose-500/40 text-rose-300 text-xs font-bold shrink-0 flex items-center gap-1"
             >
