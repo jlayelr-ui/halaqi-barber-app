@@ -22,6 +22,7 @@ import type {
 } from '../types';
 import { SALON_STATUS_META, formatTimeAr, kidsLabel, waitingCountLabel } from '../types';
 import { normalizeLibyanPhone } from '../lib/phone';
+import { loadRecentSalonIds, saveRecentSalonId } from '../lib/storage';
 import { TicketCard } from './TicketCard';
 
 interface Props {
@@ -87,6 +88,12 @@ export const CustomerView: React.FC<Props> = ({
   const [recoverOpen, setRecoverOpen] = useState(false);
   const [recoverPhone, setRecoverPhone] = useState('');
   const [recoverTicket, setRecoverTicket] = useState('');
+const [recentSalonIds, setRecentSalonIds] = useState<string[]>(() => loadRecentSalonIds());
+
+const handlePickSalon = (item: Salon) => {
+  setRecentSalonIds(saveRecentSalonId(item.id));
+  onSelectSalon(item);
+};
 
   const activeBarbers = useMemo(() => barbers.filter((b) => b.active), [barbers]);
   const activeServices = useMemo(() => services.filter((s) => s.active), [services]);
@@ -146,12 +153,27 @@ export const CustomerView: React.FC<Props> = ({
   }, [activeBarbers, perBarberStats, publicQueue, totalWaiting]);
 
   const normSearchPhone = useMemo(() => normalizeLibyanPhone(searchQuery), [searchQuery]);
-  const isFullPhoneEntered = normSearchPhone.length >= 9;
+const trimmedSearch = searchQuery.trim();
+const isFullPhoneEntered = normSearchPhone.length >= 9;
+const hasSearchInput = isFullPhoneEntered || trimmedSearch.length >= 2;
 
-  const visibleSalons = useMemo(() => {
-    if (!isFullPhoneEntered) return [];
-    return salons.filter((s) => normalizeLibyanPhone(s.phone) === normSearchPhone);
-  }, [salons, isFullPhoneEntered, normSearchPhone]);
+const visibleSalons = useMemo(() => {
+  if (!hasSearchInput) return [];
+  const q = trimmedSearch.toLowerCase();
+  return salons.filter(
+    (s) =>
+      (isFullPhoneEntered && normalizeLibyanPhone(s.phone) === normSearchPhone) ||
+      (q.length >= 2 && s.name.toLowerCase().includes(q))
+  );
+}, [salons, hasSearchInput, isFullPhoneEntered, normSearchPhone, trimmedSearch]);
+
+const recentSalons = useMemo(
+  () =>
+    recentSalonIds
+      .map((id) => salons.find((s) => s.id === id))
+      .filter((s): s is Salon => Boolean(s)),
+  [recentSalonIds, salons]
+);
 
   const activeMyTickets = useMemo(
     () => myAppointments.filter((a) => a.status === 'waiting' || a.status === 'in_progress'),
