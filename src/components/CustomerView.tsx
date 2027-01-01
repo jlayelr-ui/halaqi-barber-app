@@ -243,7 +243,7 @@ const recentSalons = useMemo(
       <section className="space-y-4">
         <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-4">
           <div>
-            <h2 className="text-base font-bold">اعثر على حلاقك المفضل</h2>
+            <h2 className="text-base font-bold">إبحث على حلاقك المفضل</h2>
             <p className="text-xs text-slate-400 mt-1">
               أدخل رقم هاتف الحلاق بالكامل أو امسح رمز QR للدخول مباشرة إلى طابوره.
             </p>
