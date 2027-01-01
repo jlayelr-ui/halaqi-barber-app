@@ -85,16 +85,14 @@ export const NotificationBell: React.FC<Props> = ({
 
           {typeof window !== 'undefined' &&
             'Notification' in window &&
-            Notification.permission !== 'denied' && (
+            Notification.permission === 'default' && (
               <button
                 type="button"
                 onClick={() => void handleEnablePush()}
                 className="w-full py-2 rounded-xl bg-amber-400/15 border border-amber-400/40 text-amber-300 text-xs font-bold hover:bg-amber-400/25 transition-colors flex items-center justify-center gap-1.5"
               >
                 <BellRing className="w-3.5 h-3.5" />
-                {Notification.permission === 'granted'
-                  ? 'إعادة تفعيل إشعارات الخلفية'
-                  : 'تفعيل إشعارات الهاتف الفورية'}
+                تفعيل إشعارات الهاتف الفورية
               </button>
             )}
 
