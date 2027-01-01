@@ -22,7 +22,6 @@ import type {
 } from '../types';
 import { DAY_OFF_LABELS, SALON_STATUS_META, formatTimeAr, kidsLabel, waitingCountLabel } from '../types';
 import { normalizeLibyanPhone } from '../lib/phone';
-import { loadRecentSalonIds, saveRecentSalonId } from '../lib/storage';
 import { TicketCard } from './TicketCard';
 
 interface Props {
@@ -152,27 +151,13 @@ const handlePickSalon = (item: Salon) => {
     return Math.min(...activeBarbers.map((b) => perBarberStats[b.id]?.waitMinutes ?? 0));
   }, [activeBarbers, perBarberStats, publicQueue, totalWaiting]);
 
-  const normSearchPhone = useMemo(() => normalizeLibyanPhone(searchQuery), [searchQuery]);
-const trimmedSearch = searchQuery.trim();
-const isFullPhoneEntered = normSearchPhone.length >= 9;
-const hasSearchInput = isFullPhoneEntered || trimmedSearch.length >= 2;
+    const normSearchPhone = useMemo(() => normalizeLibyanPhone(searchQuery), [searchQuery]);
+  const isFullPhoneEntered = normSearchPhone.length >= 9;
 
-const visibleSalons = useMemo(() => {
-  if (!hasSearchInput) return [];
-  const q = trimmedSearch.toLowerCase();
-  return salons.filter(
-    (s) =>
-      (isFullPhoneEntered && normalizeLibyanPhone(s.phone) === normSearchPhone) ||
-      (q.length >= 2 && s.name.toLowerCase().includes(q))
-  );
-}, [salons, hasSearchInput, isFullPhoneEntered, normSearchPhone, trimmedSearch]);
-
-const recentSalons = useMemo(
-  () =>
-    recentSalonIds
-      .map((id) => salons.find((s) => s.id === id))
-      .filter((s): s is Salon => Boolean(s)),
-  [recentSalonIds, salons]
+  const visibleSalons = useMemo(() => {
+    if (!isFullPhoneEntered) return [];
+    return salons.filter((s) => normalizeLibyanPhone(s.phone) === normSearchPhone);
+  }, [salons, isFullPhoneEntered, normSearchPhone]);
 );
 
   const activeMyTickets = useMemo(
@@ -398,7 +383,6 @@ const recentSalons = useMemo(
                 <p className="text-lg font-bold tabular-nums mt-0.5">{totalWaiting}</p>
               </div>
               <div className="bg-slate-950 rounded-2xl p-2.5 text-center">
-                <p className="text-xs text-slate-400">
                   {activeBarbers.length > 1 ? 'أقرب دور متاح' : 'الانتظار المتوقع'}
                 </p>
                 <p className="text-lg font-bold tabular-nums text-amber-400 mt-0.5">
