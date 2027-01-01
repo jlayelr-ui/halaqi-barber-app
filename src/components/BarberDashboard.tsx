@@ -30,6 +30,7 @@ import type {
 import {
   APPOINTMENT_STATUS_META,
   SALON_STATUS_META,
+    DAY_OFF_LABELS,
   formatTimeAr,
   getTripoliToday,
   kidsLabel,
@@ -170,8 +171,11 @@ export const BarberDashboard: React.FC<Props> = ({
     kidsPrice: string;
     kidsDuration: string;
     grace: string;
-    openTime: string;
+        openTime: string;
     closeTime: string;
+    dayOff: string;
+    fridayOpen: string;
+    fridayClose: string;
   }>>({});
   const [settingsNewPin, setSettingsNewPin] = useState('');
 
@@ -182,6 +186,9 @@ export const BarberDashboard: React.FC<Props> = ({
   const settingsGrace = settingsDraft.grace ?? String(salon.grace_minutes);
   const settingsOpenTime = settingsDraft.openTime ?? (salon.working_hours?.open ?? '09:00');
   const settingsCloseTime = settingsDraft.closeTime ?? (salon.working_hours?.close ?? '23:00');
+  const settingsDayOff = settingsDraft.dayOff ?? (salon.working_hours?.day_off ?? '');
+  const settingsFridayOpen = settingsDraft.fridayOpen ?? (salon.working_hours?.friday_open ?? '');
+  const settingsFridayClose = settingsDraft.fridayClose ?? (salon.working_hours?.friday_close ?? '');
 
   const setSettingsField = (key: keyof typeof settingsDraft, val: string) =>
     setSettingsDraft((prev) => ({ ...prev, [key]: val }));
@@ -1394,6 +1401,53 @@ export const BarberDashboard: React.FC<Props> = ({
                   />
                 </div>
               </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div>
+                  <label htmlFor="settings-day-off" className="text-xs text-slate-400 block mb-1">
+                    يوم العطلة الأسبوعية
+                  </label>
+                  <select
+                    id="settings-day-off"
+                    value={settingsDayOff}
+                    onChange={(e) => setSettingsField('dayOff', e.target.value)}
+                    className="w-full px-2.5 py-2 rounded-xl text-sm bg-slate-950 border border-slate-800"
+                  >
+                    {Object.entries(DAY_OFF_LABELS).map(([key, label]) => (
+                      <option key={key || 'none'} value={key}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {settingsDayOff !== 'friday' && (
+                  <>
+                    <div>
+                      <label htmlFor="settings-fri-open" className="text-xs text-slate-400 block mb-1">
+                        بداية دوام الجمعة (اختياري)
+                      </label>
+                      <input
+                        id="settings-fri-open"
+                        type="time"
+                        value={settingsFridayOpen}
+                        onChange={(e) => setSettingsField('fridayOpen', e.target.value)}
+                        className="w-full px-2 py-2 rounded-xl text-sm bg-slate-950 border border-slate-800"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="settings-fri-close" className="text-xs text-slate-400 block mb-1">
+                        نهاية دوام الجمعة (اختياري)
+                      </label>
+                      <input
+                        id="settings-fri-close"
+                        type="time"
+                        value={settingsFridayClose}
+                        onChange={(e) => setSettingsField('fridayClose', e.target.value)}
+                        className="w-full px-2 py-2 rounded-xl text-sm bg-slate-950 border border-slate-800"
+                      />
+                    </div>
+                  </>
+                )}
+              </div>
               {isV2 && (
                 <div>
                   <label className="text-xs text-slate-400 block mb-1">
@@ -1418,7 +1472,14 @@ export const BarberDashboard: React.FC<Props> = ({
                   kids_price: Math.max(0, Number(settingsKidsPrice) || 0),
                   kids_duration: Math.max(1, Number(settingsKidsDuration) || 15),
                   grace_minutes: Math.min(60, Math.max(1, Number(settingsGrace) || 10)),
-                  working_hours: { open: settingsOpenTime, close: settingsCloseTime },
+                  working_hours: {
+  open: settingsOpenTime,
+  close: settingsCloseTime,
+  ...(settingsDayOff ? { day_off: settingsDayOff } : {}),
+  ...(settingsDayOff !== 'friday' && settingsFridayOpen && settingsFridayClose
+    ? { friday_open: settingsFridayOpen, friday_close: settingsFridayClose }
+    : {}),
+},
                   new_pin: settingsNewPin.trim() || undefined,
                 });
                 setSettingsDraft({});
