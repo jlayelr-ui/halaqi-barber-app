@@ -89,6 +89,7 @@ export const CustomerView: React.FC<Props> = ({
   const [recoverPhone, setRecoverPhone] = useState('');
   const [recoverTicket, setRecoverTicket] = useState('');
   const [recentSalonIds, setRecentSalonIds] = useState<string[]>(() => loadRecentSalonIds());
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const handlePickSalon = (item: Salon) => {
     setRecentSalonIds(saveRecentSalonId(item.id));
@@ -601,22 +602,102 @@ export const CustomerView: React.FC<Props> = ({
               </span>
             </div>
 
-            <div className="p-3 rounded-2xl bg-amber-400/10 border border-amber-400/30 text-xs text-slate-300 flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-              <span>
-                يرجى الحضور إلى الصالون <strong>قبل {salon.grace_minutes} دقائق</strong> من دورك.
-                مهلة التأخير <strong>{salon.grace_minutes} دقائق</strong> فقط.
+            <div className="p-3 rounded-2xl bg-slate-950/90 border border-amber-400/25 flex items-center gap-3">
+              <span className="w-8 h-8 rounded-xl bg-amber-400/10 border border-amber-400/20 flex items-center justify-center shrink-0">
+                <AlertCircle className="w-4 h-4 text-amber-400" />
               </span>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                يرجى الحضور إلى الصالون{' '}
+                <strong className="text-amber-300">قبل {salon.grace_minutes} دقائق</strong> من
+                موعد دورك لضمان انسيابية الطابور.
+              </p>
             </div>
 
             <button
               disabled={!isBookingOpen || isBusy}
-              onClick={() => void handleConfirm()}
+              onClick={() => setConfirmOpen(true)}
               className="w-full py-3 rounded-2xl bg-amber-400 text-slate-950 text-sm font-bold disabled:opacity-40"
             >
               {isBusy ? 'جاري تأكيد الحجز...' : 'احجز دورك الآن'}
             </button>
           </div>
+
+          {confirmOpen && (
+            <div
+              className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+              onClick={() => {
+                if (!isBusy) setConfirmOpen(false);
+              }}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="booking-confirm-title"
+            >
+              <div
+                className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-2xl space-y-4 text-right"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="space-y-1">
+                  <h3 id="booking-confirm-title" className="text-sm font-bold text-slate-100">
+                    تأكيد الحجز
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    راجع تفاصيل اختيارك قبل الانضمام إلى الطابور:
+                  </p>
+                </div>
+
+                <div className="bg-slate-950 border border-slate-800 rounded-2xl p-3.5 space-y-2.5 text-xs">
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-slate-400 shrink-0">الصالون</span>
+                    <span className="font-bold text-slate-100 text-left">{salon.name}</span>
+                  </div>
+                  <div className="flex items-start justify-between gap-3 pt-2 border-t border-slate-800/80">
+                    <span className="text-slate-400 shrink-0">الخدمات</span>
+                    <span className="font-semibold text-slate-100 text-left">
+                      {selectedServices.map((s) => s.name).join(' + ')}
+                      {kidsCount > 0 ? ` • ${kidsLabel(kidsCount)}` : ''}
+                    </span>
+                  </div>
+                  {activeBarbers.length > 1 && (
+                    <div className="flex items-start justify-between gap-3 pt-2 border-t border-slate-800/80">
+                      <span className="text-slate-400 shrink-0">الحلاق</span>
+                      <span className="font-semibold text-slate-100 text-left">
+                        {selectedBarberId === 'any'
+                          ? 'أي حلاق متاح (الأسرع)'
+                          : selectedBarberObj?.name}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-800/80">
+                    <span className="text-slate-400 shrink-0">الإجمالي</span>
+                    <span className="font-bold text-amber-400 tabular-nums">
+                      {totalPrice} د.ل • ~{totalDuration} دقيقة
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => {
+                      void handleConfirm().finally(() => setConfirmOpen(false));
+                    }}
+                    className="flex-1 py-2.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold disabled:opacity-50"
+                  >
+                    {isBusy ? 'جاري التأكيد...' : 'تأكيد الحجز'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => setConfirmOpen(false)}
+                    className="px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-semibold text-slate-300 hover:text-slate-100 disabled:opacity-50"
+                  >
+                    رجوع
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Recent Reviews */}
           {reviews.length > 0 && (
