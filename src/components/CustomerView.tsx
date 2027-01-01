@@ -533,7 +533,9 @@ export const CustomerView: React.FC<Props> = ({
 
           {/* 3. Customer info & confirm */}
           <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
-            <h3 className="text-sm font-bold">3. بياناتك للانضمام للطابور</h3>
+            <h3 className="text-sm font-bold">
+              {activeBarbers.length > 1 ? '3.' : '2.'} بياناتك للانضمام للطابور
+            </h3>
             <div className="space-y-2.5">
               <input
                 type="text"
