@@ -22,6 +22,7 @@ import type {
 } from '../types';
 import { DAY_OFF_LABELS, SALON_STATUS_META, formatTimeAr, kidsLabel, waitingCountLabel } from '../types';
 import { normalizeLibyanPhone } from '../lib/phone';
+import { loadRecentSalonIds, saveRecentSalonId } from '../lib/storage';
 import { TicketCard } from './TicketCard';
 
 interface Props {
