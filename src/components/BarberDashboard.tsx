@@ -1151,6 +1151,61 @@ export const BarberDashboard: React.FC<Props> = ({
             </div>
           </div>
 
+          {/* Kids haircut pricing (stored on salon settings) */}
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold">حلاقة الأطفال</h3>
+              <span className="text-[11px] text-slate-400">تُضاف كعدّاد مستقل عند الحجز</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="text-xs text-slate-400 block mb-1">سعر حلاقة الأطفال (د.ل)</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={settingsKidsPrice}
+                  onChange={(e) => setSettingsField('kidsPrice', e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl text-sm bg-slate-950 border border-slate-800"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-slate-400 block mb-1">مدة حلاقة الطفل (دقيقة)</label>
+                <input
+                  type="number"
+                  min="1"
+                  value={settingsKidsDuration}
+                  onChange={(e) => setSettingsField('kidsDuration', e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl text-sm bg-slate-950 border border-slate-800"
+                />
+              </div>
+            </div>
+            <button
+              disabled={isBusy}
+              onClick={() => {
+                void onSaveSettings({
+                  name: salon.name,
+                  phone: salon.phone,
+                  kids_price: Math.max(0, Number(settingsKidsPrice) || 0),
+                  kids_duration: Math.max(1, Number(settingsKidsDuration) || 15),
+                  grace_minutes: salon.grace_minutes,
+                  working_hours: salon.working_hours ?? {
+                    open: settingsOpenTime,
+                    close: settingsCloseTime,
+                  },
+                });
+                setSettingsDraft((prev) => {
+                  const next = { ...prev };
+                  delete next.kidsPrice;
+                  delete next.kidsDuration;
+                  return next;
+                });
+              }}
+              className="w-full py-2.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold disabled:opacity-50"
+            >
+              {isBusy ? 'جاري الحفظ...' : 'حفظ سعر ومدة الأطفال'}
+            </button>
+          </div>
+
           <div className="space-y-2.5">
             {activeServices.map((s) => (
               <div
@@ -1328,7 +1383,7 @@ export const BarberDashboard: React.FC<Props> = ({
       {tab === 'settings' && (
         <div className="space-y-4">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
-            <h3 className="text-sm font-bold">إعدادات الصالون والأسعار</h3>
+            <h3 className="text-sm font-bold">إعدادات الصالون</h3>
             <div className="space-y-2.5">
               <div>
                 <label className="text-xs text-slate-400 block mb-1">اسم الصالون</label>
@@ -1347,28 +1402,6 @@ export const BarberDashboard: React.FC<Props> = ({
                   onChange={(e) => setSettingsField('phone', e.target.value)}
                   className="w-full px-3 py-2 rounded-xl text-sm bg-slate-950 border border-slate-800"
                 />
-              </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="text-xs text-slate-400 block mb-1">سعر قص الأطفال (د.ل)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={settingsKidsPrice}
-                    onChange={(e) => setSettingsField('kidsPrice', e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl text-sm bg-slate-950 border border-slate-800"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-slate-400 block mb-1">مدة قص الطفل (دقيقة)</label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={settingsKidsDuration}
-                    onChange={(e) => setSettingsField('kidsDuration', e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl text-sm bg-slate-950 border border-slate-800"
-                  />
-                </div>
               </div>
               <div className="grid grid-cols-3 gap-2.5">
                 <div>

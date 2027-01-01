@@ -509,7 +509,7 @@ export const CustomerView: React.FC<Props> = ({
             <div>
               <p className="text-sm font-bold">هل تصطحب أطفالاً للحلاقة؟</p>
               <p className="text-xs text-slate-400 mt-0.5">
-                قص شعر أطفال • {salon.kids_price} د.ل • {salon.kids_duration} دقيقة
+                حلاقة الأطفال • {salon.kids_price} د.ل • {salon.kids_duration} دقيقة
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
