@@ -149,3 +149,27 @@ export function saveCustomerProfile(profile: StoredCustomerProfile): void {
     // Ignore storage errors
   }
 }
+const RECENT_SALONS_KEY = 'halaqi_recent_salons_v1';
+
+export function loadRecentSalonIds(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(RECENT_SALONS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.map(String).slice(0, 3) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveRecentSalonId(salonId: string): string[] {
+  if (typeof window === 'undefined') return [];
+  const next = [salonId, ...loadRecentSalonIds().filter((id) => id !== salonId)].slice(0, 3);
+  try {
+    window.localStorage.setItem(RECENT_SALONS_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage errors
+  }
+  return next;
+}
