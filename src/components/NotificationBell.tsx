@@ -41,6 +41,7 @@ export const NotificationBell: React.FC<Props> = ({
   return (
     <div className="relative">
       <button
+        type="button"
         onClick={handleToggle}
         title="الإشعارات"
         aria-label="الإشعارات"
@@ -63,6 +64,7 @@ export const NotificationBell: React.FC<Props> = ({
             <div className="flex items-center gap-2">
               {filtered.length > 0 && (
                 <button
+                  type="button"
                   onClick={onClear}
                   className="text-xs text-slate-400 hover:text-rose-400 flex items-center gap-1"
                 >
@@ -71,6 +73,7 @@ export const NotificationBell: React.FC<Props> = ({
                 </button>
               )}
               <button
+                type="button"
                 onClick={() => setOpen(false)}
                 aria-label="إغلاق الإشعارات"
                 className="text-slate-400 hover:text-slate-100"
@@ -80,10 +83,11 @@ export const NotificationBell: React.FC<Props> = ({
             </div>
           </div>
 
-                    {typeof window !== 'undefined' &&
+          {typeof window !== 'undefined' &&
             'Notification' in window &&
             Notification.permission !== 'denied' && (
               <button
+                type="button"
                 onClick={() => void handleEnablePush()}
                 className="w-full py-2 rounded-xl bg-amber-400/15 border border-amber-400/40 text-amber-300 text-xs font-bold hover:bg-amber-400/25 transition-colors flex items-center justify-center gap-1.5"
               >
