@@ -474,7 +474,7 @@ export const CustomerView: React.FC<Props> = ({
                       </p>
                     </div>
                     <span className="text-xs font-semibold text-amber-400 shrink-0">
-                      ★ {Number(b.rating).toFixed(1)}
+                      {(b.rating_count ?? 0) > 0 ? `★ ${Number(b.rating).toFixed(1)}` : 'جديد'}
                     </span>
                   </button>
                 );
@@ -526,7 +526,7 @@ export const CustomerView: React.FC<Props> = ({
                 type="tel"
                 value={custPhone}
                 onChange={(e) => setCustPhone(e.target.value)}
-                placeholder="رقم الهاتف (09X XXX XXXX) — لاسترجاع تذكرتك"
+                placeholder="رقم الهاتف (09XXXXXXXX) — لاسترجاع تذكرتك"
                 className="w-full px-3 py-2.5 rounded-xl text-sm bg-slate-950 border border-slate-800 focus:outline-none focus:border-amber-400"
               />
             </div>
