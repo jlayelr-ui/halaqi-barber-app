@@ -37,6 +37,7 @@ import {
 } from '../types';
 import { buildSalonShareUrl, buildWhatsAppUrl } from '../lib/phone';
 import { QrCodeSvg } from './QrCodeSvg';
+import { ConfirmModal, type ConfirmModalState } from './ConfirmModal';
 
 interface Props {
   isLoggedIn: boolean;
@@ -178,6 +179,7 @@ export const BarberDashboard: React.FC<Props> = ({
     fridayClose: string;
   }>>({});
   const [settingsNewPin, setSettingsNewPin] = useState('');
+  const [confirmState, setConfirmState] = useState<ConfirmModalState | null>(null);
 
   const settingsName = settingsDraft.name ?? salon.name;
   const settingsPhone = settingsDraft.phone ?? salon.phone;
@@ -634,16 +636,20 @@ export const BarberDashboard: React.FC<Props> = ({
               <button
                 type="button"
                 disabled={isBusy}
-                onClick={async () => {
-                  const ok = window.confirm(
-                    `هل تريد إنهاء اليوم وإغلاق الصالون؟\n\nملخص اليوم:\n• مكتمل: ${doneAppointments.length} زبائن\n• إجمالي الدخل: ${totalRevenue} د.ل\n\nسيتم تغيير الحالة إلى "غادر حتى الغد" وتصفير العداد ليبدأ غداً من #1.`
-                  );
-                  if (!ok) return;
-                  await onSetStatus('left', null);
-                  await onResetCounter();
-                  onToast(
-                    `تم إنهاء اليوم (${doneAppointments.length} مكتمل • ${totalRevenue} د.ل) وتصفير العداد لـ #1`
-                  );
+                onClick={() => {
+                  setConfirmState({
+                    title: 'إنهاء اليوم وإغلاق الصالون',
+                    message: `ملخص اليوم:\n• مكتمل: ${doneAppointments.length} زبائن\n• إجمالي الدخل: ${totalRevenue} د.ل\n\nسيتم تغيير الحالة إلى «غادر حتى الغد» وتصفير العداد ليبدأ غداً من #1.`,
+                    confirmLabel: 'إنهاء اليوم',
+                    tone: 'danger',
+                    onConfirm: async () => {
+                      await onSetStatus('left', null);
+                      await onResetCounter();
+                      onToast(
+                        `تم إنهاء اليوم (${doneAppointments.length} مكتمل • ${totalRevenue} د.ل) وتصفير العداد لـ #1`
+                      );
+                    },
+                  });
                 }}
                 className="px-2.5 py-1.5 rounded-xl text-xs font-bold border border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 transition-all disabled:opacity-50"
               >
@@ -748,9 +754,13 @@ export const BarberDashboard: React.FC<Props> = ({
                 type="button"
                 disabled={isBusy}
                 onClick={() => {
-                  if (window.confirm('هل تريد تصفير عداد التذاكر ليبدأ من الرقم 1؟')) {
-                    void onResetCounter();
-                  }
+                  setConfirmState({
+                    title: 'تصفير عداد التذاكر',
+                    message: 'هل تريد تصفير عداد التذاكر ليبدأ من الرقم 1؟',
+                    confirmLabel: 'تصفير العداد',
+                    tone: 'warning',
+                    onConfirm: () => onResetCounter(),
+                  });
                 }}
                 className="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 hover:border-amber-400/60 text-slate-200 text-xs font-semibold flex items-center gap-1 disabled:opacity-50"
                 title="تصفير عداد التذاكر ليبدأ من 1"
@@ -1232,10 +1242,14 @@ export const BarberDashboard: React.FC<Props> = ({
                   </button>
                   <button
                     onClick={() => {
-  if (window.confirm(`هل تريد حذف خدمة "${s.name}"؟`)) {
-    void onDeleteService(s.id);
-  }
-}}
+                      setConfirmState({
+                        title: 'حذف الخدمة',
+                        message: `هل تريد حذف خدمة «${s.name}»؟`,
+                        confirmLabel: 'حذف',
+                        tone: 'danger',
+                        onConfirm: () => onDeleteService(s.id),
+                      });
+                    }}
                     className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-xs font-semibold text-rose-400"
                   >
                     حذف
@@ -1539,6 +1553,11 @@ export const BarberDashboard: React.FC<Props> = ({
           </div>
         </div>
       )}
+      <ConfirmModal
+        state={confirmState}
+        busy={isBusy}
+        onClose={() => setConfirmState(null)}
+      />
     </main>
   );
 };
