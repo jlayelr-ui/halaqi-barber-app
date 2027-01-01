@@ -18,7 +18,21 @@ export type AppointmentStatus =
 export interface WorkingHours {
   open: string;
   close: string;
+  day_off?: string;
+  friday_open?: string;
+  friday_close?: string;
 }
+
+export const DAY_OFF_LABELS: Record<string, string> = {
+  '': 'لا يوجد يوم عطلة',
+  friday: 'الجمعة',
+  saturday: 'السبت',
+  sunday: 'الأحد',
+  monday: 'الإثنين',
+  tuesday: 'الثلاثاء',
+  wednesday: 'الأربعاء',
+  thursday: 'الخميس',
+};
 
 export interface Salon {
   id: string;
