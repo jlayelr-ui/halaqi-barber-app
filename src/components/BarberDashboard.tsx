@@ -1046,6 +1046,32 @@ export const BarberDashboard: React.FC<Props> = ({
                               واتساب
                             </a>
                           )}
+                          {a.customer_phone && (
+                            <>
+                              <a
+                                href={`tel:${a.customer_phone}`}
+                                className="px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-800 hover:border-sky-400/50 text-sky-300 text-xs font-semibold flex items-center gap-1"
+                              >
+                                <PhoneCall className="w-3 h-3" />
+                                اتصال
+                              </a>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (navigator.clipboard) {
+                                    void navigator.clipboard.writeText(a.customer_phone).then(() => {
+                                      onToast('تم نسخ رقم الهاتف');
+                                    });
+                                  }
+                                }}
+                                title="نسخ رقم الهاتف"
+                                className="px-2 py-1.5 rounded-xl bg-slate-950 border border-slate-800 hover:border-amber-400/50 text-slate-300 text-xs font-semibold flex items-center gap-1"
+                              >
+                                <Copy className="w-3 h-3" />
+                                نسخ
+                              </button>
+                            </>
+                          )}
                         </>
                       )}
 

@@ -156,8 +156,41 @@ export const TicketCard: React.FC<Props> = ({
     }
   };
 
+  const isNextUp = appointment.status === 'waiting' && aheadCount === 0;
+  const isOneAhead = appointment.status === 'waiting' && aheadCount === 1;
+  const isInProgress = appointment.status === 'in_progress';
+
+  const cardBorderClass = isInProgress
+    ? 'border-emerald-500/60 shadow-emerald-500/10'
+    : isNextUp
+      ? 'border-amber-400/70 shadow-amber-400/10'
+      : isOneAhead
+        ? 'border-amber-400/40'
+        : 'border-slate-800';
+
   return (
-    <div className="relative bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-xl">
+    <div
+      className={`relative bg-slate-900 border rounded-3xl overflow-hidden shadow-xl transition-colors ${cardBorderClass}`}
+    >
+      {/* Prominent Turn Alert Banner */}
+      {(isInProgress || isNextUp || isOneAhead) && (
+        <div
+          className={`px-4 py-2 text-center text-xs font-bold border-b ${
+            isInProgress
+              ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+              : isNextUp
+                ? 'bg-amber-400/20 border-amber-400/40 text-amber-200'
+                : 'bg-amber-400/10 border-amber-400/25 text-amber-300'
+          }`}
+        >
+          {isInProgress
+            ? 'دورك الآن — حلاقة سعيدة!'
+            : isNextUp
+              ? 'دورك هو التالي! يُرجى الاستعداد والتوجه إلى الصالون.'
+              : 'اقترب دورك — أمامك زبون واحد فقط.'}
+        </div>
+      )}
+
       {/* Top Accent Header */}
       <div className="px-5 py-3 bg-slate-950/70 border-b border-slate-800 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
