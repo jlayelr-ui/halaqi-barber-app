@@ -576,34 +576,36 @@ export const CustomerView: React.FC<Props> = ({
             </div>
           )}
 
-          {/* Kids counter */}
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between gap-3">
-            <div>
-              <p className="text-sm font-bold">هل تصطحب أطفالاً للحلاقة؟</p>
-              <p className="text-xs text-slate-400 mt-0.5">
-                حلاقة الأطفال • {salon.kids_price} د.ل • {salon.kids_duration} دقيقة
-              </p>
+          {/* Kids counter (shown only when enabled by salon) */}
+          {salon.kids_price > 0 && (
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-bold">هل تصطحب أطفالاً للحلاقة؟</p>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  حلاقة الأطفال • {salon.kids_price} د.ل • {salon.kids_duration} دقيقة
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  aria-label="إنقاص عدد الأطفال"
+                  onClick={() => setKidsCount((c) => Math.max(0, c - 1))}
+                  className="w-8 h-8 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center"
+                >
+                  <Minus className="w-3.5 h-3.5" />
+                </button>
+                <span className="w-5 text-center text-sm font-bold tabular-nums">{kidsCount}</span>
+                <button
+                  type="button"
+                  aria-label="زيادة عدد الأطفال"
+                  onClick={() => setKidsCount((c) => Math.min(4, c + 1))}
+                  className="w-8 h-8 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                aria-label="إنقاص عدد الأطفال"
-                onClick={() => setKidsCount((c) => Math.max(0, c - 1))}
-                className="w-8 h-8 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center"
-              >
-                <Minus className="w-3.5 h-3.5" />
-              </button>
-              <span className="w-5 text-center text-sm font-bold tabular-nums">{kidsCount}</span>
-              <button
-                type="button"
-                aria-label="زيادة عدد الأطفال"
-                onClick={() => setKidsCount((c) => Math.min(4, c + 1))}
-                className="w-8 h-8 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center"
-              >
-                <Plus className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
+          )}
 
           {/* 3. Customer info & confirm */}
           <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">

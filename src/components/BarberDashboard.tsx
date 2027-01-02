@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   UserPlus,
   LogOut,
@@ -15,6 +15,8 @@ import {
   Star,
   Clock,
   Lock,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import type {
   Appointment,
@@ -180,6 +182,53 @@ export const BarberDashboard: React.FC<Props> = ({
   }>>({});
   const [settingsNewPin, setSettingsNewPin] = useState('');
   const [confirmState, setConfirmState] = useState<ConfirmModalState | null>(null);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('halaqi_sound_alert_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const lastKidsPriceRef = useRef<number>(salon.kids_price > 0 ? salon.kids_price : 15);
+  const prevWaitingCountRef = useRef<number | null>(null);
+
+  const toggleSound = () => {
+    setSoundEnabled((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('halaqi_sound_alert_v1', next ? '1' : '0');
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const playChime = () => {
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const playTone = (freq: number, start: number, duration: number) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.exponentialRampToValueAtTime(0.12, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + duration);
+      };
+      playTone(660, now, 0.16);
+      playTone(880, now + 0.14, 0.22);
+    } catch {
+      // Ignore audio autoplay errors
+    }
+  };
 
   const settingsName = settingsDraft.name ?? salon.name;
   const settingsPhone = settingsDraft.phone ?? salon.phone;
@@ -218,6 +267,14 @@ export const BarberDashboard: React.FC<Props> = ({
   const waitingCount = scopedAppointments.filter((a) => a.status === 'waiting').length;
   const doneAppointments = scopedAppointments.filter((a) => a.status === 'done');
   const totalRevenue = doneAppointments.reduce((sum, a) => sum + a.total_price, 0);
+
+  useEffect(() => {
+    const prev = prevWaitingCountRef.current;
+    prevWaitingCountRef.current = waitingCount;
+    if (prev !== null && soundEnabled && isLoggedIn && waitingCount > prev) {
+      playChime();
+    }
+  }, [waitingCount, soundEnabled, isLoggedIn]);
 
   const filteredQueue = useMemo(() => {
     const base =
@@ -752,6 +809,23 @@ export const BarberDashboard: React.FC<Props> = ({
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
+                onClick={toggleSound}
+                title={soundEnabled ? 'كتم التنبيه الصوتي' : 'تفعيل التنبيه الصوتي'}
+                aria-label={soundEnabled ? 'كتم التنبيه الصوتي' : 'تفعيل التنبيه الصوتي'}
+                className={`px-2 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1 transition-colors ${
+                  soundEnabled
+                    ? 'bg-amber-400/15 border-amber-400/50 text-amber-300'
+                    : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {soundEnabled ? (
+                  <Volume2 className="w-3.5 h-3.5" />
+                ) : (
+                  <VolumeX className="w-3.5 h-3.5" />
+                )}
+              </button>
+              <button
+                type="button"
                 disabled={isBusy}
                 onClick={() => {
                   setConfirmState({
@@ -1164,56 +1238,101 @@ export const BarberDashboard: React.FC<Props> = ({
           {/* Kids haircut pricing (stored on salon settings) */}
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-bold">حلاقة الأطفال</h3>
-              <span className="text-[11px] text-slate-400">تُضاف كعدّاد مستقل عند الحجز</span>
-            </div>
-            <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="text-xs text-slate-400 block mb-1">سعر حلاقة الأطفال (د.ل)</label>
-                <input
-                  type="number"
-                  min="0"
-                  value={settingsKidsPrice}
-                  onChange={(e) => setSettingsField('kidsPrice', e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl text-sm bg-slate-950 border border-slate-800"
-                />
+                <h3 className="text-sm font-bold">حلاقة الأطفال</h3>
+                <p className="text-[11px] text-slate-400">
+                  {salon.kids_price > 0
+                    ? 'تظهر للزبون كعدّاد مستقل عند الحجز'
+                    : 'معطّلة — لا تظهر للزبون عند الحجز'}
+                </p>
               </div>
-              <div>
-                <label className="text-xs text-slate-400 block mb-1">مدة حلاقة الطفل (دقيقة)</label>
-                <input
-                  type="number"
-                  min="1"
-                  value={settingsKidsDuration}
-                  onChange={(e) => setSettingsField('kidsDuration', e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl text-sm bg-slate-950 border border-slate-800"
-                />
-              </div>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => {
+                  const isCurrentlyEnabled = salon.kids_price > 0;
+                  if (isCurrentlyEnabled) {
+                    lastKidsPriceRef.current = salon.kids_price;
+                  }
+                  void onSaveSettings({
+                    name: salon.name,
+                    phone: salon.phone,
+                    kids_price: isCurrentlyEnabled ? 0 : Math.max(1, lastKidsPriceRef.current),
+                    kids_duration: Math.max(1, Number(settingsKidsDuration) || 15),
+                    grace_minutes: salon.grace_minutes,
+                    working_hours: salon.working_hours ?? {
+                      open: settingsOpenTime,
+                      close: settingsCloseTime,
+                    },
+                  });
+                  setSettingsDraft((prev) => {
+                    const next = { ...prev };
+                    delete next.kidsPrice;
+                    return next;
+                  });
+                }}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors disabled:opacity-50 ${
+                  salon.kids_price > 0
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                    : 'bg-slate-950 border-slate-700 text-slate-400'
+                }`}
+              >
+                {salon.kids_price > 0 ? 'مفعّلة' : 'معطّلة'}
+              </button>
             </div>
-            <button
-              disabled={isBusy}
-              onClick={() => {
-                void onSaveSettings({
-                  name: salon.name,
-                  phone: salon.phone,
-                  kids_price: Math.max(0, Number(settingsKidsPrice) || 0),
-                  kids_duration: Math.max(1, Number(settingsKidsDuration) || 15),
-                  grace_minutes: salon.grace_minutes,
-                  working_hours: salon.working_hours ?? {
-                    open: settingsOpenTime,
-                    close: settingsCloseTime,
-                  },
-                });
-                setSettingsDraft((prev) => {
-                  const next = { ...prev };
-                  delete next.kidsPrice;
-                  delete next.kidsDuration;
-                  return next;
-                });
-              }}
-              className="w-full py-2.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold disabled:opacity-50"
-            >
-              {isBusy ? 'جاري الحفظ...' : 'حفظ سعر ومدة الأطفال'}
-            </button>
+            {salon.kids_price > 0 && (
+              <>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">سعر حلاقة الأطفال (د.ل)</label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={settingsKidsPrice}
+                      onChange={(e) => setSettingsField('kidsPrice', e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl text-sm bg-slate-950 border border-slate-800"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">مدة حلاقة الطفل (دقيقة)</label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={settingsKidsDuration}
+                      onChange={(e) => setSettingsField('kidsDuration', e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl text-sm bg-slate-950 border border-slate-800"
+                    />
+                  </div>
+                </div>
+                <button
+                  disabled={isBusy}
+                  onClick={() => {
+                    const nextPrice = Math.max(1, Number(settingsKidsPrice) || 15);
+                    lastKidsPriceRef.current = nextPrice;
+                    void onSaveSettings({
+                      name: salon.name,
+                      phone: salon.phone,
+                      kids_price: nextPrice,
+                      kids_duration: Math.max(1, Number(settingsKidsDuration) || 15),
+                      grace_minutes: salon.grace_minutes,
+                      working_hours: salon.working_hours ?? {
+                        open: settingsOpenTime,
+                        close: settingsCloseTime,
+                      },
+                    });
+                    setSettingsDraft((prev) => {
+                      const next = { ...prev };
+                      delete next.kidsPrice;
+                      delete next.kidsDuration;
+                      return next;
+                    });
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold disabled:opacity-50"
+                >
+                  {isBusy ? 'جاري الحفظ...' : 'حفظ سعر ومدة الأطفال'}
+                </button>
+              </>
+            )}
           </div>
 
           <div className="space-y-2.5">
@@ -1279,6 +1398,17 @@ export const BarberDashboard: React.FC<Props> = ({
                 <option value={14}>آخر 14 يوماً</option>
                 <option value={30}>آخر 30 يوماً</option>
               </select>
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(
+                  `ملخص اليوم — ${salon.name}\nالتاريخ: ${getTripoliToday()}\nالزبائن المكتملون: ${doneAppointments.length}\nإجمالي الدخل: ${totalRevenue} د.ل`
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center gap-1 hover:bg-emerald-500/25 transition-colors"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                واتساب
+              </a>
               <button
                 onClick={handleExportCsv}
                 className="px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold flex items-center gap-1"
