@@ -22,7 +22,12 @@ import type {
 } from '../types';
 import { DAY_OFF_LABELS, SALON_STATUS_META, formatTimeAr, kidsLabel, waitingCountLabel } from '../types';
 import { normalizeLibyanPhone } from '../lib/phone';
-import { loadRecentSalonIds, saveRecentSalonId } from '../lib/storage';
+import {
+  loadCustomerProfile,
+  loadRecentSalonIds,
+  saveCustomerProfile,
+  saveRecentSalonId,
+} from '../lib/storage';
 import { TicketCard } from './TicketCard';
 
 interface Props {
@@ -82,8 +87,9 @@ export const CustomerView: React.FC<Props> = ({
   const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>([]);
   const [selectedBarberId, setSelectedBarberId] = useState<string>('any');
   const [kidsCount, setKidsCount] = useState(0);
-  const [custName, setCustName] = useState('');
-  const [custPhone, setCustPhone] = useState('');
+  const [custName, setCustName] = useState(() => loadCustomerProfile().name);
+  const [custPhone, setCustPhone] = useState(() => loadCustomerProfile().phone);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const [recoverOpen, setRecoverOpen] = useState(false);
   const [recoverPhone, setRecoverPhone] = useState('');
@@ -195,6 +201,21 @@ export const CustomerView: React.FC<Props> = ({
     return activeBarbers.find((b) => b.id === selectedBarberId) || activeBarbers[0] || null;
   }, [selectedBarberId, activeBarbers]);
 
+  const handleOpenConfirm = () => {
+    const trimmedName = custName.trim();
+    const normalizedPhone = normalizeLibyanPhone(custPhone);
+    if (!trimmedName) {
+      setFormError('يرجى إدخال اسمك الكامل قبل تأكيد الحجز.');
+      return;
+    }
+    if (normalizedPhone.length < 9) {
+      setFormError('يرجى إدخال رقم هاتف صحيح (مثال: 09XXXXXXXX).');
+      return;
+    }
+    setFormError(null);
+    setConfirmOpen(true);
+  };
+
   const handleConfirm = async () => {
     const ok = await onBook({
       barberId: selectedBarberId === 'any' && activeBarbers.length > 1 ? 'any' : selectedBarberObj?.id ?? 'any',
@@ -204,10 +225,10 @@ export const CustomerView: React.FC<Props> = ({
       customerPhone: custPhone,
     });
     if (ok) {
-      setCustName('');
-      setCustPhone('');
+      saveCustomerProfile({ name: custName, phone: custPhone });
       setKidsCount(0);
       setSelectedServiceIds([]);
+      setFormError(null);
     }
   };
 
@@ -242,32 +263,48 @@ export const CustomerView: React.FC<Props> = ({
   };
 
   if (screen === 'search') {
-    const renderSalonCard = (item: Salon) => {
+    const renderSalonCard = (item: Salon, isRecent = false) => {
       const itemMeta = SALON_STATUS_META[item.status] || SALON_STATUS_META.open;
       const waitingCount = waitingCounts[item.id] ?? item.waiting_count ?? 0;
+      const isOpen = item.status === 'open';
       return (
         <button
           key={item.id}
           disabled={isBusy}
           onClick={() => handlePickSalon(item)}
-          className="w-full text-right bg-slate-900 border border-slate-800 hover:border-amber-400/60 rounded-2xl p-4 flex items-center justify-between gap-3 transition-colors disabled:opacity-60"
+          className={`w-full text-right bg-slate-900 border rounded-2xl p-4 flex items-center justify-between gap-3 transition-colors disabled:opacity-60 ${
+            isRecent
+              ? 'border-amber-400/30 hover:border-amber-400/70'
+              : 'border-slate-800 hover:border-amber-400/60'
+          }`}
         >
-          <div className="space-y-1 min-w-0">
+          <div className="space-y-1.5 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-sm font-bold">{item.name}</span>
-              <span className={`text-xs font-semibold ${itemMeta.colorClass}`}>
-                • {itemMeta.badge}
+              <span
+                className={`text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-950 border border-slate-800 ${itemMeta.colorClass}`}
+              >
+                {itemMeta.badge}
               </span>
             </div>
-            <p className="text-xs text-slate-400 font-mono inline-block" dir="ltr">
-              {item.phone}
-            </p>
-            <p className="text-xs text-slate-400">
-              في الانتظار الآن: {waitingCountLabel(waitingCount)}
-            </p>
+            <div className="flex items-center gap-2 flex-wrap text-xs text-slate-400">
+              <span className="font-mono inline-block" dir="ltr">
+                {item.phone}
+              </span>
+              <span>•</span>
+              <span className="text-amber-300 font-semibold">
+                {waitingCount === 0 ? 'متاح فوراً' : `المنتظرين: ${waitingCountLabel(waitingCount)}`}
+              </span>
+            </div>
           </div>
-          <span className="shrink-0 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold">
-            دخول
+          <span
+            className={`shrink-0 px-3 py-2 rounded-xl text-xs font-bold ${
+              isRecent && isOpen
+                ? 'bg-amber-400 text-slate-950'
+                : 'bg-slate-950 border border-slate-800 text-slate-100'
+            }`}
+          >
+            {isRecent && isOpen ? 'حجز فوري' : 'دخول'}
           </span>
         </button>
       );
@@ -309,14 +346,14 @@ export const CustomerView: React.FC<Props> = ({
               <Clock className="w-3.5 h-3.5 text-amber-400" />
               آخر صالون زرته
             </p>
-            {recentSalons.map(renderSalonCard)}
+            {recentSalons.map((item) => renderSalonCard(item, true))}
           </div>
         )}
 
         {isSearchActive && (
           <div className="space-y-2.5">
             {visibleSalons.length > 0 ? (
-              visibleSalons.map(renderSalonCard)
+              visibleSalons.map((item) => renderSalonCard(item, false))
             ) : (
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 text-center text-xs text-slate-400">
                 {isConnecting
@@ -577,17 +614,29 @@ export const CustomerView: React.FC<Props> = ({
               <input
                 type="text"
                 value={custName}
-                onChange={(e) => setCustName(e.target.value)}
+                onChange={(e) => {
+                  setCustName(e.target.value);
+                  if (formError) setFormError(null);
+                }}
                 placeholder="الاسم الكامل"
                 className="w-full px-3 py-2.5 rounded-xl text-sm bg-slate-950 border border-slate-800 focus:outline-none focus:border-amber-400"
               />
               <input
                 type="tel"
                 value={custPhone}
-                onChange={(e) => setCustPhone(e.target.value)}
+                onChange={(e) => {
+                  setCustPhone(e.target.value);
+                  if (formError) setFormError(null);
+                }}
                 placeholder="رقم الهاتف (09XXXXXXXX) — لاسترجاع تذكرتك"
                 className="w-full px-3 py-2.5 rounded-xl text-sm bg-slate-950 border border-slate-800 focus:outline-none focus:border-amber-400"
               />
+              {formError && (
+                <p className="text-xs text-rose-400 flex items-center gap-1.5 pt-0.5">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{formError}</span>
+                </p>
+              )}
             </div>
 
             <div className="pt-2 border-t border-slate-800 flex items-center justify-between gap-3 text-xs">
@@ -615,7 +664,7 @@ export const CustomerView: React.FC<Props> = ({
 
             <button
               disabled={!isBookingOpen || isBusy}
-              onClick={() => setConfirmOpen(true)}
+              onClick={handleOpenConfirm}
               className="w-full py-3 rounded-2xl bg-amber-400 text-slate-950 text-sm font-bold disabled:opacity-40"
             >
               {isBusy ? 'جاري تأكيد الحجز...' : 'احجز دورك الآن'}
