@@ -80,6 +80,7 @@ import {
 } from './lib/notifications';
 import { NotificationBell } from './components/NotificationBell';
 import { InstallBanner } from './components/InstallBanner';
+import { OfflineBanner } from './components/OfflineBanner';
 
 import { CustomerView } from './components/CustomerView';
 import { QrScannerModal } from './components/QrScannerModal';
@@ -1514,7 +1515,8 @@ export default function App() {
             </div>
           </div>
         </header>
-<InstallBanner />
+        <OfflineBanner />
+        <InstallBanner />
         
         {/* DB Error Diagnostic Banner */}
         {dbStatus === 'error' && dbError && (
